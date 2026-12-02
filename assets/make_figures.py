@@ -193,11 +193,11 @@ def revision_example(out):
     ax.set_ylim(0, 4.9)
     ax.axis("off")
 
-    q = textwrap.fill(d["question"], 26)
-    ev = textwrap.fill("Hint: " + d["evidence"], 28)
+    q = textwrap.fill(d["question"], 21)
+    ev = textwrap.fill("Hint: " + d["evidence"], 26)
     _box(ax, 0.1, 1.2, 2.3, 2.6, COLOR["card"], edge=COLOR["border"])
     ax.text(0.25, 3.65, f"BIRD dev #{d['qid']}", fontsize=8.3, color=MUTED, va="top")
-    ax.text(0.25, 3.3, q, fontsize=9.6, color=INK, va="top", linespacing=1.35)
+    ax.text(0.25, 3.3, q, fontsize=9.4, color=INK, va="top", linespacing=1.35)
     ax.text(0.25, 2.0, ev, fontsize=8.1, color=MUTED, va="top", linespacing=1.3)
 
     def rows_text(rows):
