@@ -23,43 +23,90 @@
 </h2>
 
 <p align="center">
-  Question + SQLite database in, executed SQL query out. 7B writer + 3B reviser, served locally with vLLM.
+  Question and SQLite database in, executed SQL query out. A 7B writer and a 3B reviser, served locally with vLLM.
 </p>
 
 <p align="center">
-  <img src="assets/pipeline.png" width="1000" alt="Pipeline: question, introspection, schema size check, table linker, DDL prompt, writer, repair, execute and group, reviser, vote" />
+  <img src="assets/pipeline.png" width="1000" alt="Pipeline: introspection, schema size check, table linker, DDL prompt, writer, repair, execute and group, reviser, vote, with counts from BIRD dev" />
 </p>
 
 <p align="center">
-  <em>Maroon: deterministic code. Orange: model calls. On BIRD dev, 39.9% of questions end after one model call (all 8 writer samples return the same rows).</em>
+  <em>The pipeline. Only the orange boxes call a model. Counts are from the 1,534 BIRD dev questions.</em>
 </p>
 
 ## 1. Overview
 
-| Stage | What it does | Code |
-| :--- | :--- | :--- |
-| Introspect | Reads tables, columns, types, primary and foreign keys, and 3 distinct values per column (bounded scan of 50,000 rows) | `src/execution/schema_introspection.py`, `src/writer/ddl_prompt.py` |
-| Schema size | Renders the full DDL and counts tokens. Up to 10,000 tokens: the whole schema goes to the writer | `src/writer/schema_budget.py` |
-| Table linker | Over 10,000 tokens: ranks tables by column-embedding similarity, cell-value matches and table-name matches; adds tables joined by foreign key to the selection; fills the token budget with whole tables | `src/schema_index/table_linker.py` |
-| Value index | Index of text cells up to 64 characters. Exact n-gram match, then near-match (difflib ratio ≥ 0.88) via the rarest shared word | `src/schema_index/value_index.py` |
-| DDL prompt | `CREATE TABLE` statements with types, keys, foreign keys, column descriptions and example values | `src/writer/ddl_prompt.py` |
-| Writer | Qwen2.5-Coder-7B-Instruct-AWQ. 8 samples, temperature 0.8, up to 1,024 tokens, `<think>`/`<answer>` format | `src/writer/ddl_writer.py` |
-| Repair | Requotes identifiers with spaces, unquotes literals written in backticks, maps unknown table/column names to unambiguous real ones. Runs before voting | `src/repair/hallucination.py` |
-| Execute + group | Runs each sample. Samples returning the same rows form one group | `src/writer/ddl_writer.py` |
-| Reviser | Only when groups disagree. Qwen2.5-Coder-3B-Instruct + LoRA. Input: the 2 largest groups with their rows. 8 samples | [Hugging Face](https://huggingface.co/Netra-Lab/Netra-Text2SQL-Reviser) |
-| Vote | Largest group among the reviser's samples. If none of them executes, the writer's top group is kept | `src/writer/ddl_writer.py` |
+Netra Text2SQL writes SQL for a question against a SQLite database. A writer model samples eight queries, the harness runs all of them, and the answer is the result most samples agree on. When they disagree, a smaller reviser model sees the two leading answers next to the rows each one returned, and writes the final query.
 
-| | |
-| :--- | :--- |
-| Models | Writer: [Qwen2.5-Coder-7B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-AWQ) (5.3 GiB of weights). Reviser: [Qwen2.5-Coder-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct) + [LoRA rank 32](https://huggingface.co/Netra-Lab/Netra-Text2SQL-Reviser) |
-| Hardware | Linux, two 16 GB NVIDIA GPUs (one model per GPU), vLLM, 16,384-token context |
-| Model calls | 1.58 per question on average (BIRD dev): 1 when the writer's samples agree, 2 when the reviser runs |
-| Latency | 22.6 s per question on average, BIRD dev, 12 concurrent questions, writer in eager mode |
-| Databases | SQLite only |
-| Input | Question, optional evidence text (BIRD's hint), database id |
-| Output | SQL query, all candidate queries, and a per-stage trace |
+Two parts do most of the work outside the models. **Schema linking** decides which tables the writer sees when a database is too large for its prompt: on a 445-table test built from BIRD, it shows the writer every column a question needs 78.4% of the time, against 35.9% for the column retrieval it replaces. **Corrective self-consistency** (after CSC-SQL) turns disagreement between samples into a second, better-informed attempt instead of a coin flip.
 
-## 2. Results
+| Benchmark | Execution accuracy |
+| :--- | ---: |
+| BIRD dev (1,534 questions) | 56.1% |
+| Spider 1.0 dev (1,034), official test-suite | 76.2% |
+| Spider 2.0-Lite, SQLite subset (135), official | 5.9% |
+
+## 2. How it works
+
+### 2.1 The schema prompt
+
+The harness reads the database's tables, column types, primary keys and foreign keys from SQLite, plus three distinct values per column from a bounded scan of 50,000 rows. It renders them as `CREATE TABLE` statements, with the benchmark's column descriptions and the sample values as comments. Coder models are pretrained on real SQL, so DDL is closer to what they know than a bulleted list, and the `FOREIGN KEY` lines spell out the join paths.
+
+```sql
+CREATE TABLE "satscores" (
+  "cds" TEXT PRIMARY KEY, -- California Department Schools; examples: '10101080000000', '10101080109991', ...
+  "sname" TEXT, -- school name; examples: 'FAME Public Charter', 'Envision Academy for Arts & Technology', ...
+  "AvgScrMath" INTEGER, -- average scores in Math; values: average scores in Math; examples: 418, 546, 387
+  FOREIGN KEY ("cds") REFERENCES "schools"("CDSCode")
+);
+```
+
+The rendered DDL is measured with the writer's tokenizer. Up to 10,000 tokens, the writer gets the whole schema, which leaves room in the 16,384-token context for the question and the writer's reasoning. Every database in BIRD dev (largest: 7,988 tokens), Spider 1.0 dev and the Spider 2.0-Lite SQLite subset fits, so the benchmark numbers above use no linking.
+
+### 2.2 Schema linking
+
+Over 10,000 tokens, the table linker chooses what the writer sees. It works on whole tables, not single columns. In earlier versions of this project, dropping columns from tables that were already selected was the main way linking lost the answer, and on every benchmark here the writer has done better with whole schemas than with narrowed ones.
+
+1. **Score every table.** Each column is embedded once with BGE-small, from its table and column name, its description, and its value description or sample values. The question and evidence retrieve the 150 nearest columns. A table scores `s1 + 0.5·s2 + 0.25·s3`, its three best column similarities, so a table with several relevant columns beats one lucky match. It gets +0.3 if it holds a cell value the question names (+0.1 for a short single-word match; one bonus per table), and +0.2 if its name appears in the question.
+2. **Seed.** The two highest-scoring tables go in first.
+3. **Expand along joins.** From then on, a table joined by foreign key to any selected table gets +0.5. The tables one question needs are connected, so a neighbour of a good table is a better bet than an unconnected table that merely sounds similar. Tables on the shortest join path (up to 2 hops) come along with the table that needs them.
+4. **Fill the budget.** Tables are added in priority order until the DDL budget (8,000 tokens in the test below) is spent. A table that doesn't fit is skipped, and smaller ones after it can still go in. A table that alone would take more than half the budget keeps only its retrieved columns, value-matched columns and key columns, including the columns other tables' foreign keys point at.
+
+No step calls a model. Linking one question takes about 0.4 s on the CPU, most of it value matching.
+
+<p align="center">
+  <img src="assets/linker_walkthrough.png" width="1000" alt="The table linker's first steps on BIRD question 1040 in a 453-table schema" />
+</p>
+
+<p><em>Figure 1: The linker on BIRD dev question 1040 ("top 10 players' names whose heights are above 180, by average heading accuracy") in the 444-table version of <code>european_football_2</code>. Each row is a table in the order it was considered; the bar is its priority, split into its parts. Orange names are tables of the real database; both gold tables (<code>Player_Attributes</code>, <code>Player</code>) are in after three steps. Faded rows were skipped for budget. Drawn from <code>results/linker_trace_1040.json</code>.</em></p>
+
+### 2.3 Value linking
+
+The value index holds every distinct text cell of up to 64 characters (longer ones are prose, not filter values), with the table and column it sits in. The question and evidence are cut into n-grams of up to five words. Each n-gram is looked up exactly, case-insensitive, and then matched loosely (difflib ratio ≥ 0.88) against values that share its rarest word, which catches `St Marys Academy` for `St. Mary's Academy`. SQL function names and `snake_case` identifiers in BIRD's evidence are removed first, so `MAX(SUM(home_team_goal))` doesn't match a player named Max.
+
+Value matches feed the linker's scores. With `--value-hints`, they are also listed for the writer below the schema, with their stored spelling. On the benchmarks the evidence text already names most values, which limits what this adds there.
+
+### 2.4 Sampling, repair and grouping
+
+The writer (Qwen2.5-Coder-7B-Instruct, 4-bit AWQ) gets the schema, the question and the evidence, and is asked to reason inside `<think>` and answer inside `<answer>`. One request returns eight samples at temperature 0.8, so the prompt is processed once.
+
+Before anything runs, each query goes through deterministic repair. BIRD has column names like `Percent (%) Eligible Free (K-12)` that the writer often leaves unquoted, and it sometimes invents a table or column name that is close to a real one. Repair quotes the former and replaces the latter when exactly one real name matches; it also turns backtick-quoted values back into string literals. It runs before voting, so a query that only needed quoting still counts.
+
+The harness then runs every query and groups them by the rows they return, compared as an unordered multiset, the same way BIRD scores answers. Two differently written queries with the same result count as one answer. Queries that fail to run never form a group. If all executable samples land in one group, that is the answer, after one model call. That happened on 39.9% of BIRD dev questions.
+
+### 2.5 Revision and vote
+
+When there are two or more groups, the reviser gets the schema, the question, and the two largest groups: each group's SQL, its vote count, its column names, its row count and its first five rows. It is asked which reading of the question the rows support, and may return either query unchanged or a corrected one. Eight samples are drawn; the largest group among those that run is the final answer. If none of them run, the writer's leading group stands.
+
+The reviser is Qwen2.5-Coder-3B-Instruct with a LoRA adapter. Its training targets come from execution: for real disagreements on BIRD train questions, the target is the candidate that returned the gold result, unchanged, or the gold SQL when neither did.
+
+<p align="center">
+  <img src="assets/revision_example.png" width="1000" alt="Eight writer samples split into two groups returning 0 and 121; the reviser returns 121, matching gold" />
+</p>
+
+<p><em>Figure 2: BIRD dev question 537 from the stored run. The writer's samples tie 4–4. Group 1 filters <code>posts.OwnerDisplayName</code>, which is empty for this user, and counts 0; group 2 joins <code>users</code> and counts 121. With both results in view, 6 of 8 revisions return 121, the gold answer. Drawn from <code>results/revision_example_537.json</code>.</em></p>
+
+## 3. Results
 
 ### Benchmarks
 
@@ -69,76 +116,45 @@
 | Spider 1.0 dev | 1,034 | `bird-spider1/` | **76.2%** (exact match 43.1%) | Official test-suite evaluator |
 | Spider 2.0-Lite, SQLite subset | 135 | `bird/` | **5.9%** (8 of 135) | Official Spider 2.0 evaluator |
 
-All three benchmarks fit in 10,000 tokens per database, so these runs use the whole schema and no linking.
-
 <p align="center">
   <img src="assets/bird_by_difficulty.png" width="560" alt="BIRD dev execution accuracy by difficulty for three reviser settings" />
 </p>
 
-<p><em>Figure 1: BIRD dev execution accuracy by difficulty. Same writer and sampling settings; only the revision step changes. One run each.</em></p>
+<p><em>Figure 3: BIRD dev execution accuracy by difficulty with no reviser adapter (the writer revises its own samples), the Spider-trained adapter and the BIRD-trained adapter. Same writer and sampling in all three; one run each.</em></p>
 
-| BIRD dev measurement | Value | Source |
-| :--- | ---: | :--- |
-| A second run of the `bird/` configuration | 54.8% | `results/bird_dev__reviser_bird__repeat/` |
-| Run-to-run spread, same configuration | 1.4 points | the two runs above |
-| Questions with a correct candidate among the 8 samples + revisions | 71.1% | `results/bird_dev__reviser_bird/` |
-| Questions lost at selection (correct candidate existed, wrong one chosen) | 229 | same |
-| Final queries that execute without error | 97.9% | same |
+Two runs of the same configuration scored 56.1% and 54.8% on BIRD dev, so differences under about 1.4 points are within noise. The BIRD-trained reviser's lead over no adapter (56.1% vs 54.6%) is in that range. On Spider 1.0 the gap between adapters is larger: `bird-spider1/` scores 76.2% and `bird/` 72.0%.
 
-- The reviser's BIRD gain (54.6% → 56.1%) is smaller than the run-to-run spread.
-- On Spider 1.0, `bird-spider1/` scores 76.2% and `bird/` 72.0% (official test-suite score, `results/spider1_dev__*`).
-- On BIRD's 145 challenging questions, `bird-spider1/` scores 40.7% and `bird/` 45.5%.
+The reviser's ceiling is the candidates it gets. On BIRD dev, a correct query is among the samples and revisions for 71.1% of questions, but the chosen answer is correct for 56.1%: 229 questions are lost at selection. 97.9% of final answers execute without error.
 
 ### Schema linking on 445-table schemas
 
-Test setup (`--mega`, `scripts/experiments/mega_schema.py`):
-
-| | |
-| :--- | :--- |
-| Target databases | The 11 BIRD dev databases, 3–14 tables each |
-| Distractors | All 522 tables of the 69 BIRD train databases, added to every target |
-| Schema size | 444–453 tables, 128,610–135,336 tokens of DDL per database (8× the 16,384-token context) |
-| Rendering | Table order shuffled; distractors have descriptions and example values like real tables; duplicate table names dropped |
-| Metric | Strict recall: share of questions where every table and column in the gold SQL reaches the prompt |
-| Budget | 8,000 tokens of DDL |
+`--mega` builds the test: each of the 11 BIRD dev databases (3–14 tables) is presented together with all 522 tables of the 69 BIRD train databases, 444–453 tables and 128,610–135,336 tokens of DDL in all, 8 times the writer's context. Table order is shuffled, and the distractors carry descriptions and example values like the real tables, so nothing but content tells them apart. Recall here is strict: a question counts only if every table and column in its gold SQL reaches the prompt, because a missing column can't be recovered later.
 
 <p align="center">
   <img src="assets/recall_by_database.png" width="1000" alt="Schema-linking recall per BIRD dev database, previous linker vs table linker" />
 </p>
 
-<p><em>Figure 2: Strict recall per database, 1,534 BIRD dev questions, no model calls (<code>scripts/experiments/linker_recall.py</code>). Lowest for the table linker: debit_card_specializing (25%), financial (42%), student_club (53%).</em></p>
+<p><em>Figure 4: Strict recall per database, 1,534 BIRD dev questions, no model calls (<code>scripts/experiments/linker_recall.py</code>). Sorted by the table linker's recall.</em></p>
 
 <p align="center">
   <img src="assets/linker_ablation.png" width="1000" alt="Strict recall of each linker configuration" />
 </p>
 
-<p><em>Figure 3: Strict recall by linker configuration, with the average DDL tokens sent to the writer. Same 1,534 questions.</em></p>
+<p><em>Figure 5: Strict recall by configuration, with the average DDL tokens sent to the writer.</em></p>
 
-| Effect | Recall change | Comparison |
-| :--- | ---: | :--- |
-| Table linker vs previous default (top-25 columns + keys) | +42.5 points | 78.4% vs 35.9% |
-| Table linker vs top-100 columns at the same token cost | +27.7 points | 78.4% vs 50.7% |
-| Following foreign-key joins | +8.9 points | 78.2% vs 69.3%, 4 seeds |
-| Value index | +0.6 points | 78.2% vs 77.6%, 4 seeds; linking time 392 ms vs 101 ms |
-| 8,000 vs 4,000 token budget | +12.2 points | 78.2% vs 66.0%, 4 seeds |
-| 2 vs 4 seed tables | +0.2 points | 78.4% vs 78.2% |
+The table linker shows the writer every needed column for 78.4% of questions, against 35.9% for the top-25 column retrieval it replaces and 50.7% for top-100 columns at about the same prompt size. Following joins is worth 8.9 points (78.2% vs 69.3%, both with 4 seeds). Value matching adds 0.6 points and roughly quadruples linking time. Doubling the budget from 4,000 to 8,000 tokens adds 12.2 points. Recall is uneven across databases: four stay under 60%.
 
-Tuning: the join-following rule was set after inspecting misses on the first 60 questions (`california_schools`); the wide-table and seeding rules after inspecting misses on `card_games` and `european_football_2`. The other 8 databases were not inspected.
+These recall numbers were measured before the value-matching fix described in 2.3 (SQL function names in the evidence) and the one-bonus-per-table rule; a re-measurement is pending.
 
-End-to-end execution accuracy on this test (both linkers, full pipeline) has not been measured yet.
+The join rule was set after reading misses on the first 60 questions (`california_schools`); the wide-table, seeding and value-bonus rules after reading misses on `card_games` and `european_football_2`. The other eight databases were not inspected. End-to-end accuracy on this test (both linkers through the full pipeline) has not been measured yet.
 
 ### Serving speed
 
-`scripts/experiments/writer_throughput.py`: 96 BIRD dev prompts, 8 samples each, 12 concurrent clients, one 16 GB GPU. Results in `results/writer_throughput.jsonl`.
+The writer server runs with CUDA graphs. On the same 96 BIRD dev prompts (8 samples each, 12 concurrent clients, one 16 GB GPU), they raise throughput from 1,226 to 1,631 generated tokens per second and cut the median time per question from 24.8 s to 17.8 s, for 0.53 GiB of GPU memory. `EAGER=1 bash scripts/serve_writer.sh` turns them off. The script is `scripts/experiments/writer_throughput.py`.
 
-| Writer server | Generated tokens/s | Median latency per question | Questions/min |
-| :--- | ---: | ---: | ---: |
-| `--enforce-eager` | 1,226 | 24.8 s | 27.6 |
-| **CUDA graphs (default in `scripts/serve_writer.sh`)** | **1,631** | **17.8 s** | **36.8** |
+## 4. Quick start
 
-CUDA graphs use 0.53 GiB of GPU memory and reduce the KV cache from 142,048 to 131,392 tokens. `EAGER=1` restores eager mode.
-
-## 3. Quick start
+You need Linux, two 16 GB NVIDIA GPUs (one per model) and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/netra-ai-lab/Netra-Text2SQL.git
@@ -148,14 +164,14 @@ bash scripts/download_bird.sh                                       # BIRD dev -
 uv run hf download Netra-Lab/Netra-Text2SQL-Reviser --include "bird/*" --local-dir reviser
 ```
 
-Model servers, one terminal each:
+Start the model servers, one terminal each:
 
 ```bash
 GPU=0 PORT=8000 bash scripts/serve_writer.sh                        # served as "writer" and "writer-base"
 ADAPTER=reviser/bird GPU=1 PORT=8001 bash scripts/serve_reviser_sft.sh   # served as "reviser"
 ```
 
-BIRD dev:
+Run BIRD dev:
 
 ```bash
 uv run python scripts/run_bird_dev.py --run-name my_run \
@@ -163,13 +179,13 @@ uv run python scripts/run_bird_dev.py --run-name my_run \
   --reviser-model reviser --reviser-urls http://localhost:8001
 ```
 
-Output: `eval/results/my_run/predictions.jsonl` and `summary.json`. Runs resume after interruption; `--no-resume` restarts.
+Results go to `eval/results/my_run/`. A stopped run resumes where it left off; `--no-resume` starts over.
 
-> **The reviser is non-commercial.** Its base model is under the Qwen Research License. Without `--reviser-model`, the writer revises its own samples (54.6% on BIRD dev).
+> **The reviser is for non-commercial use.** Its base model is under the Qwen Research License. Without `--reviser-model`, the writer revises its own samples (54.6% on BIRD dev).
 
-## 4. Usage
+## 5. Usage
 
-**Python, one question:**
+**Python.** One question against one database:
 
 ```python
 from eval.harness.types import Question
@@ -189,7 +205,9 @@ print(sql)    # SELECT COUNT(CDSCode) FROM schools WHERE StatusType = 'Active' A
 print(trace)  # ['schema:full:3904tok', 'csc:sampled8/8:groups2:[7, 1]', 'csc:revised:7/8:changed_answer']
 ```
 
-**Python, large database.** Build the embedding index and value index once per database. Linking runs only when the DDL exceeds `token_budget` (default 10,000).
+The trace records each stage: the schema decision, how the samples grouped, and what revision did.
+
+**Large databases.** Build the column index and the value index once per database and pass `linker="table"`. Linking only runs when the DDL is over `token_budget`.
 
 ```python
 from src.execution.schema_introspection import introspect
@@ -204,73 +222,64 @@ values = {db: ValueIndex.build(f"{root}/{db}/{db}.sqlite")}
 
 predict = make_predict_fn(writer_client=writer, embedding_index=index,
                           linker="table", value_indexes=values,
-                          token_budget=3000)  # forces linking on this 3,904-token schema
+                          token_budget=3000)  # small, to force linking on this 3,904-token schema
 sql, *_, trace, _, _ = predict(q, executor)
 print(trace[0])  # schema:table_linked:2tables/60cols:~2697tok:from:3904tok
 ```
 
-**Command line.** Shared flags: `--writer-model/--writer-urls`, `--reviser-model/--reviser-urls` (comma-separated replica URLs), `--linker column|table`, `--value-hints`, `--token-budget`, `--workers`, `--limit`.
+`link_tables_to_budget(..., explain={})` fills the dict with every score and decision, as in Figure 1.
+
+**Command line.** Each benchmark has a runner. They share `--writer-model/--writer-urls` and `--reviser-model/--reviser-urls` (comma-separated URLs for several replicas), `--linker column|table`, `--value-hints`, `--token-budget`, `--workers` and `--limit`.
 
 ```bash
 uv run python scripts/run_bird_dev.py --run-name bird ...          # BIRD dev
 uv run python scripts/run_spider1_dev.py --run-name s1 ...         # Spider 1.0 dev
-uv run python scripts/eval_spider1_official.py --run-name s1      # Spider 1.0 official test-suite score
+uv run python scripts/eval_spider1_official.py --run-name s1      # Spider 1.0 official score
 uv run python scripts/run_spider2_lite_local.py --run-name s2 ...  # Spider 2.0-Lite, SQLite subset
 uv run python scripts/eval_spider2_lite_local.py --run-name s2    # Spider 2.0 official score
 uv run python scripts/run_bird_dev.py --run-name mega --mega --linker table --token-budget 8000 ...
 ```
 
-> **Spider 1.0's in-loop score is not the official score.** The official evaluator runs each query on 20–30 perturbed copies of the database and scores lower.
+> **Spider 1.0's in-loop score is not the official one.** The official evaluator runs each query on 20–30 perturbed copies of the database and scores lower.
 
-| Script | Measures | Model calls |
-| :--- | :--- | :--- |
-| `scripts/experiments/linker_recall.py` | Strict recall of each linker on the 445-table test | none |
-| `scripts/experiments/value_linking_precheck.py` | Wrong answers that miss a gold value literal the value index could supply | none |
-| `scripts/experiments/adaptive_sampling_sim.py` | Accuracy and samples saved if sampling stops after k agreeing samples | none |
-| `scripts/experiments/writer_throughput.py` | Writer tokens/s and latency on BIRD prompts | writer |
-| `assets/make_figures.py` | Redraws the figures in this README from `results/` | none |
+The measurement scripts in `scripts/experiments/` need no model unless noted: `linker_recall.py` (Figures 4–5), `linker_trace.py` (Figure 1), `value_linking_precheck.py` (how many wrong answers miss a value the index could supply), `adaptive_sampling_sim.py` (what stopping after k agreeing samples would cost) and `writer_throughput.py` (needs the writer). `assets/make_figures.py` redraws every figure here from `results/`.
 
-## 5. Install
+## 6. Install
 
 ```bash
 uv sync                                                  # runtime, including vLLM
 uv sync --extra dev                                      # + pytest, ruff
-uv run --extra dev pytest tests/                         # 9 tests, no GPU or data needed
+uv run --extra dev pytest tests/                         # no GPU or data needed
 uv run --with matplotlib python assets/make_figures.py   # figures
 ```
 
-Data: `scripts/download_bird.sh` (BIRD dev), `scripts/download_bird_train.sh` (BIRD train, needed for `--mega`), `scripts/download_spider1.sh` (Spider 1.0).
+`scripts/download_bird_train.sh` fetches BIRD train, which `--mega` needs; `scripts/download_spider1.sh` fetches Spider 1.0.
 
-## 6. Limitations
+## 7. Limitations
 
-- **SQLite only.** No introspection for Snowflake, Postgres or other engines; no schema-qualified table names.
-- **Join-following needs declared foreign keys.** Without them the linker loses the 8.9-point gain measured above.
-- **Distractors in the test come from other domains.** A single database with many similar tables (`account`, `account_hist`, `account_snapshot`) is not measured and is likely harder.
-- **Low recall on 4 of 11 databases:** debit_card_specializing 25%, financial 42%, student_club 53%, european_football_2 57%.
-- **The embedding search reads column names and descriptions.** Databases without column descriptions are not measured.
-- **The value index stores cell text.** Exclude columns with personal data before indexing sensitive databases.
+- **SQLite only.** There is no introspection for Snowflake, Postgres or other engines, and table names aren't schema-qualified.
+- **Joins have to be declared.** The linker follows foreign keys. A warehouse without them loses that rule, worth 8.9 points of recall here, unless joins are inferred first.
+- **The distractors come from other domains.** A single database with many look-alike tables (`account`, `account_hist`, `account_snapshot`) hasn't been tested and is likely harder.
+- **Some databases stay hard.** On the 445-table test, recall is 25% on debit_card_specializing, 42% on financial, 53% on student_club and 57% on european_football_2.
+- **Descriptions matter.** Column retrieval reads names and descriptions; databases without descriptions haven't been tested.
+- **The value index stores cell text.** Leave columns with personal data out of it on sensitive databases.
 - **The reviser is non-commercial** (Qwen Research License), and its BIRD gain is within run-to-run noise.
 
-## 7. Licensing
+## 8. Licensing
 
-Apache License 2.0 (see [LICENSE](LICENSE)).
-
-| Component | Licence |
-| :--- | :--- |
-| This repository | Apache-2.0 |
-| Writer: Qwen2.5-Coder-7B-Instruct(-AWQ) | Apache-2.0 (upstream) |
-| Reviser: [Netra-Lab/Netra-Text2SQL-Reviser](https://huggingface.co/Netra-Lab/Netra-Text2SQL-Reviser) | Qwen Research License, non-commercial. Built with Qwen. Card source: [docs/REVISER_MODEL_CARD.md](docs/REVISER_MODEL_CARD.md) |
-| `eval/vendor/`: [taoyds/test-suite-sql-eval](https://github.com/taoyds/test-suite-sql-eval) | Apache-2.0 ([LICENSE](eval/vendor/LICENSE)) |
-| `eval/vendor/spider2_lite/`, `eval/vendor/spider2_snow/`: [xlang-ai/Spider2](https://github.com/xlang-ai/Spider2) | MIT (LICENSE in each folder) |
-| BIRD, Spider 1.0 data | CC BY-SA 4.0, downloaded separately |
+This repository is released under the Apache License 2.0 (see [LICENSE](LICENSE)).
+- **Writer:** Qwen2.5-Coder-7B-Instruct(-AWQ), Apache-2.0 upstream.
+- **Reviser:** [Netra-Lab/Netra-Text2SQL-Reviser](https://huggingface.co/Netra-Lab/Netra-Text2SQL-Reviser) is built with Qwen and derives from Qwen2.5-Coder-3B-Instruct, so it is under the **Qwen Research License, for non-commercial use**. Its card source is [docs/REVISER_MODEL_CARD.md](docs/REVISER_MODEL_CARD.md).
+- **Evaluators:** `eval/vendor/` is [taoyds/test-suite-sql-eval](https://github.com/taoyds/test-suite-sql-eval), Apache-2.0 ([LICENSE](eval/vendor/LICENSE)). `eval/vendor/spider2_lite/` and `eval/vendor/spider2_snow/` come from [xlang-ai/Spider2](https://github.com/xlang-ai/Spider2), MIT.
+- **Data:** BIRD and Spider 1.0 are CC BY-SA 4.0 and are downloaded separately.
 
 ## References
 
 1. **CSC-SQL: Corrective Self-Consistency in Text-to-SQL**  
-   arXiv:2505.13271. Sample, group by result, merge-revise.
+   arXiv:2505.13271. Sampling, grouping by result, and merge-revision.
 2. **APEX-SQL: Talking to the Data via Agentic Exploration for Text-to-SQL**  
    KDD 2026. Schema-linking recall as the measure; table-level pruning.
 3. **LitE-SQL: A Lightweight and Efficient Text-to-SQL Framework with Vector-based Schema Linking and Execution-Guided Self-Correction**  
-   arXiv:2602.16720. Column retrieval for schema linking (`--linker column`).
+   arXiv:2602.16720. Column retrieval for schema linking, the `--linker column` path.
 4. **Text-to-SQL based on Large Language Models and Database Keyword Search**  
-   arXiv:2501.13594. Value-keyword matching and join synthesis over the foreign-key graph.
+   arXiv:2501.13594. Matching question keywords to stored values, and joining over the foreign-key graph.

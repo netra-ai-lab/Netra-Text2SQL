@@ -42,7 +42,7 @@ Execution accuracy. The writer is stock Qwen2.5-Coder-7B-Instruct-AWQ, sampling 
 
 ## How it was made
 
-1. **Training targets from execution, not imitation.** Revision prompts were built from the writer's real disagreeing samples on BIRD (and Spider 1.0) train questions. The target is the candidate whose result matches the gold answer, so the adapter learns to pick and fix rather than to copy gold SQL text. The training corpora had 1,326 prompts (`bird/`) and 4,128 (`bird-spider1/`). The corpus builder isn't published yet.
+1. **Training targets from execution, not imitation.** Revision prompts were built from the writer's real disagreeing samples on BIRD (and Spider 1.0) train questions. The target is the candidate whose result matches the gold answer, unchanged, or the gold SQL when neither candidate matches. The training corpora had 1,326 prompts (`bird/`) and 4,128 (`bird-spider1/`). The corpus builder isn't published yet.
 2. **QLoRA supervised fine-tuning.** 4-bit NF4 base, LoRA rank 32, alpha 64, dropout 0.05 on all attention and MLP projections; loss on the assistant turn only; 2 epochs, learning rate 1e-4 with a cosine schedule, effective batch 16, sequences up to 7,168 tokens, bf16, seed 0.
 
 ## Usage

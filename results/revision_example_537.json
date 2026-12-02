@@ -1,0 +1,65 @@
+{
+ "source": "eval run reviser_ab_sft, BIRD dev question 537 (writer-base + reviser bird/)",
+ "qid": "537",
+ "db_id": "codebase_community",
+ "question": "How many posts does the user csgillespie own?",
+ "evidence": "\"csgillespie\" is the DisplayName of user",
+ "samples": [
+  "SELECT COUNT(Id) AS NumberOfPosts\nFROM posts\nWHERE OwnerDisplayName = 'csgillespie'",
+  "SELECT COUNT(*) \nFROM users u\nJOIN posts p ON u.Id = p.OwnerUserId\nWHERE u.DisplayName = 'csgillespie'",
+  "SELECT COUNT(*) FROM users AS u JOIN posts AS p ON u.Id = p.OwnerUserId WHERE u.DisplayName = 'csgillespie'",
+  "SELECT COUNT(p.Id) AS PostCount\nFROM users u\nJOIN posts p ON u.Id = p.OwnerUserId\nWHERE u.DisplayName = 'csgillespie'",
+  "SELECT COUNT(*) FROM posts WHERE OwnerDisplayName = 'csgillespie'",
+  "SELECT COUNT(p.Id) AS NumberOfPosts\nFROM users u\nJOIN posts p ON u.Id = p.OwnerUserId\nWHERE u.DisplayName = 'csgillespie'",
+  "SELECT COUNT(*) AS NumberOfPosts\nFROM posts\nWHERE OwnerDisplayName = 'csgillespie'",
+  "SELECT COUNT(DISTINCT OwnerUserId) FROM posts WHERE OwnerDisplayName = 'csgillespie'"
+ ],
+ "groups": [
+  {
+   "rows": [
+    [
+     0
+    ]
+   ],
+   "sample_ids": [
+    0,
+    4,
+    6,
+    7
+   ],
+   "sql": "SELECT COUNT(Id) AS NumberOfPosts\nFROM posts\nWHERE OwnerDisplayName = 'csgillespie'"
+  },
+  {
+   "rows": [
+    [
+     121
+    ]
+   ],
+   "sample_ids": [
+    1,
+    2,
+    3,
+    5
+   ],
+   "sql": "SELECT COUNT(*) \nFROM users u\nJOIN posts p ON u.Id = p.OwnerUserId\nWHERE u.DisplayName = 'csgillespie'"
+  }
+ ],
+ "pre_revision_sql": "SELECT COUNT(Id) AS NumberOfPosts\nFROM posts\nWHERE OwnerDisplayName = 'csgillespie'",
+ "final_sql": "SELECT COUNT(*) \nFROM users u\nJOIN posts p ON u.Id = p.OwnerUserId\nWHERE u.DisplayName = 'csgillespie'",
+ "final_rows": [
+  [
+   121
+  ]
+ ],
+ "gold_rows": [
+  [
+   121
+  ]
+ ],
+ "stage_trace": [
+  "schema:full:3405tok",
+  "csc:sampled8/8:groups2:[4, 4]",
+  "csc:revised:6/8:changed_answer"
+ ],
+ "ex_correct": true
+}

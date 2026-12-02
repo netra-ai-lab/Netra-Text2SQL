@@ -56,6 +56,15 @@ def _tokens(text: str) -> list[str]:
     return _TOKEN.findall(text.lower())
 
 
+def _evidence_text(evidence: str) -> str:
+    """BIRD-style evidence mixes prose with SQL ("MAX(SUM(home_team_goal))").
+    Function names and snake_case identifiers are schema/SQL vocabulary, not
+    values the question mentions; left in, `MAX` matched every player called
+    'Max' in a 445-table schema. Quoted literals are kept."""
+    evidence = re.sub(r"\b[A-Za-z_]+(?=\s*\()", " ", evidence)
+    return re.sub(r"\b\w*_\w*\b", " ", evidence)
+
+
 def _is_numeric(text: str) -> bool:
     return bool(re.fullmatch(r"[\d.,\-/: %$]+", text))
 
@@ -127,7 +136,7 @@ class ValueIndex:
         """Cells the question refers to, best first. exclude_tables (lower-cased
         names) are never returned -- used when this index is shared and some of
         its tables are shadowed in the schema at hand."""
-        text = question + (" " + evidence if evidence else "")
+        text = question + (" " + _evidence_text(evidence) if evidence else "")
         # Quoted spans are the strongest signal a value is meant literally.
         spans = {m.strip() for m in re.findall(r"['\"]([^'\"]{2,64})['\"]", text)}
         toks = _tokens(text)

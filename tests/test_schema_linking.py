@@ -55,6 +55,15 @@ def test_value_index_fuzzy_and_skips_prose(tmp_path):
     assert all(t != "notes" for t, _, _ in idx.values)
 
 
+def test_value_index_ignores_sql_in_evidence(tmp_path):
+    conn = sqlite3.connect(tmp_path / "p.sqlite")
+    conn.executescript("CREATE TABLE players (firstName TEXT); INSERT INTO players VALUES ('Max'), ('Sum');")
+    conn.commit(); conn.close()
+    idx = ValueIndex.build(tmp_path / "p.sqlite")
+    assert idx.match("Which league scored most?", "most goals refers to MAX(SUM(home_team_goal))") == []
+    assert idx.match("Who is called Max?", None)  # a plain mention still matches
+
+
 def test_value_index_merge(tmp_path):
     a = ValueIndex.build(_make_db(tmp_path / "a.sqlite"))
     b = ValueIndex.build(_make_db(tmp_path / "b.sqlite"))

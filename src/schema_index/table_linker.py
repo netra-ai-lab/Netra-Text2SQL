@@ -100,11 +100,17 @@ def link_tables_to_budget(
     wide_fraction: float = 0.5,
     adjacency_bonus: float = 0.5,
     n_seeds: int = 2,
+    explain: dict | None = None,
 ) -> tuple[dict[str, list[str]], list[ValueHit], str]:
     """Returns (final_schema, value_hits_on_selected_tables, trace_note).
 
     table_costs: estimated prompt tokens per table rendered whole (precompute
-    once per schema -- see `table_token_costs`)."""
+    once per schema -- see `table_token_costs`).
+
+    explain, when a dict is passed, is filled with the decision record:
+    "scores" {table: {"retrieval", "value", "name"}} and "steps", one entry
+    per table considered, in order: {"table", "phase" (seed|expand),
+    "via" (score|join), "priority", "bridges", "cost", "accepted"}."""
     by_lower = {t.name.lower(): t for t in schema.tables}
     cands = embedding_index.retrieve(question, db_id=schema.db_id, evidence=evidence, top_k=retrieve_k)
 
@@ -118,9 +124,11 @@ def link_tables_to_budget(
         retrieved_cols[t.name].append(c["column"])
 
     score: dict[str, float] = {}
+    parts: dict[str, dict[str, float]] = defaultdict(lambda: {"retrieval": 0.0, "value": 0.0, "name": 0.0})
     for t, sims in col_sims.items():
         s = sorted(sims, reverse=True)[:3]
         score[t] = s[0] + 0.5 * (s[1] if len(s) > 1 else 0) + 0.25 * (s[2] if len(s) > 2 else 0)
+        parts[t]["retrieval"] = score[t]
 
     hits: list[ValueHit] = []
     value_cols: dict[str, set[str]] = defaultdict(set)
@@ -132,12 +140,18 @@ def link_tables_to_budget(
             hits.append(h)
             value_cols[t.name].add(h.column)
             strong = h.score == 1.0 and (len(h.matched.split()) > 1 or len(h.matched) >= 6)
-            score[t.name] = score.get(t.name, 0.0) + (0.3 if strong else 0.1)
+            # one bonus per table, its best hit: a common word matching several
+            # cells (a first name 'Max' in four columns) must not add up
+            parts[t.name]["value"] = max(parts[t.name]["value"], 0.3 if strong else 0.1)
+        for t, p in parts.items():
+            if p["value"]:
+                score[t] = score.get(t, 0.0) + p["value"]
 
     qtok = _question_tokens(question + " " + (evidence or ""))
     for t in schema.tables:
         if _name_tokens(t.name) & qtok:
             score[t.name] = score.get(t.name, 0.0) + 0.2
+            parts[t.name]["name"] += 0.2
 
     graph = fk_graph(schema)
     keys = schema_key_columns(schema)
@@ -179,12 +193,17 @@ def link_tables_to_budget(
     used = 0
     rejected: set[str] = set()
 
-    def try_add(table: str) -> bool:
+    steps: list[dict] = []
+
+    def try_add(table: str, phase: str = "seed", via: str = "score", priority: float = 0.0) -> bool:
         nonlocal used
         add = [table] + [b for b in _bridge(graph, table, set(selected), max_bridge_hops) if b not in selected]
         plan = {a: cols_for(a) for a in add}
         cost = sum(c for _, c in plan.values())
-        if used + cost > token_budget:
+        ok = used + cost <= token_budget
+        steps.append({"table": table, "phase": phase, "via": via, "priority": round(priority, 4),
+                      "bridges": add[1:], "cost": cost, "accepted": ok})
+        if not ok:
             rejected.add(table)  # a smaller, lower-ranked table may still fit
             return False
         for a, (cols, _) in plan.items():
@@ -194,7 +213,7 @@ def link_tables_to_budget(
 
     for table in sorted(score, key=lambda t: (-score[t], t))[:n_seeds]:
         if table not in selected:
-            try_add(table)
+            try_add(table, "seed", "score", score[table])
 
     while True:
         frontier = {n for t in selected for n in graph.get(t, ())} - set(selected)
@@ -202,7 +221,14 @@ def link_tables_to_budget(
         if not pool:
             break
         table = max(pool, key=lambda t: (score.get(t, 0.0) + (adjacency_bonus if t in frontier else 0.0), t))
-        try_add(table)
+        try_add(table, "expand", "join" if table in frontier else "score",
+                score.get(table, 0.0) + (adjacency_bonus if table in frontier else 0.0))
+
+    if explain is not None:
+        explain["scores"] = {t: dict(v) for t, v in parts.items()}
+        explain["steps"] = steps
+        explain["budget"] = token_budget
+        explain["used"] = used
 
     order = {t.name: i for i, t in enumerate(schema.tables)}
     final = {t: selected[t] for t in sorted(selected, key=lambda x: order[x])}

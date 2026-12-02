@@ -1,0 +1,1447 @@
+{
+ "qid": "1040",
+ "db_id": "european_football_2",
+ "question": "List the top 10 players' names whose heights are above 180 in descending order of average heading accuracy.",
+ "evidence": "heights are above 180 refers to Player.height > 180; average heading accuracy = DIVIDE(SUM(heading_accuracy), COUNT(player_fifa_api_id));",
+ "gold_sql": "SELECT t1.player_name FROM Player AS t1 INNER JOIN Player_Attributes AS t2 ON t1.player_api_id = t2.player_api_id WHERE t1.height > 180 GROUP BY t1.id ORDER BY CAST(SUM(t2.heading_accuracy) AS REAL) / COUNT(t2.`player_fifa_api_id`) DESC LIMIT 10",
+ "n_tables": 444,
+ "budget": 8000,
+ "full_schema_tokens": 135336,
+ "gold_tables": [
+  "player",
+  "player_attributes"
+ ],
+ "selected": {
+  "Player_Attributes": [
+   "id",
+   "player_fifa_api_id",
+   "player_api_id",
+   "date",
+   "overall_rating",
+   "potential",
+   "preferred_foot",
+   "attacking_work_rate",
+   "defensive_work_rate",
+   "crossing",
+   "finishing",
+   "heading_accuracy",
+   "short_passing",
+   "volleys",
+   "dribbling",
+   "curve",
+   "free_kick_accuracy",
+   "long_passing",
+   "ball_control",
+   "acceleration",
+   "sprint_speed",
+   "agility",
+   "reactions",
+   "balance",
+   "shot_power",
+   "jumping",
+   "stamina",
+   "strength",
+   "long_shots",
+   "aggression",
+   "interceptions",
+   "positioning",
+   "vision",
+   "penalties",
+   "marking",
+   "standing_tackle",
+   "sliding_tackle",
+   "gk_diving",
+   "gk_handling",
+   "gk_kicking",
+   "gk_positioning",
+   "gk_reflexes"
+  ],
+  "SeasonStatus": [
+   "ELITEID",
+   "SEASON",
+   "TEAM",
+   "LEAGUE",
+   "GAMETYPE",
+   "GP",
+   "G",
+   "A",
+   "P",
+   "PIM",
+   "PLUSMINUS"
+  ],
+  "Match": [
+   "id",
+   "country_id",
+   "league_id",
+   "season",
+   "stage",
+   "date",
+   "match_api_id",
+   "home_team_api_id",
+   "away_team_api_id",
+   "home_team_goal",
+   "away_team_goal",
+   "home_player_X1",
+   "home_player_X2",
+   "home_player_X3",
+   "home_player_X4",
+   "home_player_X5",
+   "home_player_X6",
+   "home_player_X7",
+   "home_player_X8",
+   "home_player_X9",
+   "home_player_X10",
+   "home_player_X11",
+   "away_player_X1",
+   "away_player_X2",
+   "away_player_X3",
+   "away_player_X4",
+   "away_player_X5",
+   "away_player_X6",
+   "away_player_X7",
+   "away_player_X8",
+   "away_player_X9",
+   "away_player_X10",
+   "away_player_X11",
+   "home_player_Y1",
+   "home_player_Y2",
+   "home_player_Y3",
+   "home_player_Y4",
+   "home_player_Y5",
+   "home_player_Y6",
+   "home_player_Y7",
+   "home_player_Y8",
+   "home_player_Y9",
+   "home_player_Y10",
+   "home_player_Y11",
+   "away_player_Y1",
+   "away_player_Y2",
+   "away_player_Y3",
+   "away_player_Y4",
+   "away_player_Y5",
+   "away_player_Y6",
+   "away_player_Y7",
+   "away_player_Y8",
+   "away_player_Y9",
+   "away_player_Y10",
+   "away_player_Y11",
+   "home_player_1",
+   "home_player_2",
+   "home_player_3",
+   "home_player_4",
+   "home_player_5",
+   "home_player_6",
+   "home_player_7",
+   "home_player_8",
+   "home_player_9",
+   "home_player_10",
+   "home_player_11",
+   "away_player_1",
+   "away_player_2",
+   "away_player_3",
+   "away_player_4",
+   "away_player_5",
+   "away_player_6",
+   "away_player_7",
+   "away_player_8",
+   "away_player_9",
+   "away_player_10",
+   "away_player_11",
+   "goal",
+   "shoton",
+   "shotoff",
+   "foulcommit",
+   "card",
+   "cross",
+   "corner",
+   "possession",
+   "B365H",
+   "B365D",
+   "B365A",
+   "BWH",
+   "BWD",
+   "BWA",
+   "IWH",
+   "IWD",
+   "IWA",
+   "LBH",
+   "LBD",
+   "LBA",
+   "PSH",
+   "PSD",
+   "PSA",
+   "WHH",
+   "WHD",
+   "WHA",
+   "SJH",
+   "SJD",
+   "SJA",
+   "VCH",
+   "VCD",
+   "VCA",
+   "GBH",
+   "GBD",
+   "GBA",
+   "BSH",
+   "BSD",
+   "BSA"
+  ],
+  "Ball_by_Ball": [
+   "Match_Id",
+   "Over_Id",
+   "Ball_Id",
+   "Innings_No",
+   "Team_Batting",
+   "Team_Bowling",
+   "Striker_Batting_Position",
+   "Striker",
+   "Non_Striker",
+   "Bowler"
+  ],
+  "PlayerInfo": [
+   "ELITEID",
+   "PlayerName",
+   "birthdate",
+   "birthyear",
+   "birthmonth",
+   "birthday",
+   "birthplace",
+   "nation",
+   "height",
+   "weight",
+   "position_info",
+   "shoots",
+   "draftyear",
+   "draftround",
+   "overall",
+   "overallby",
+   "CSS_rank",
+   "sum_7yr_GP",
+   "sum_7yr_TOI",
+   "GP_greater_than_0"
+  ],
+  "Team": [
+   "id",
+   "team_api_id",
+   "team_fifa_api_id",
+   "team_long_name",
+   "team_short_name"
+  ],
+  "GoaliesSC": [
+   "playerID",
+   "year",
+   "tmID",
+   "lgID",
+   "GP",
+   "Min",
+   "W",
+   "L",
+   "T",
+   "SHO",
+   "GA"
+  ],
+  "height_info": [
+   "height_id",
+   "height_in_cm",
+   "height_in_inch"
+  ],
+  "Player": [
+   "id",
+   "player_api_id",
+   "player_name",
+   "player_fifa_api_id",
+   "birthday",
+   "height",
+   "weight"
+  ]
+ },
+ "value_hits": [],
+ "note": "schema:table_linked:9tables/224cols:~7970tok",
+ "source_db": {
+  "reviews": "music_platform_2",
+  "Player": "european_football_2",
+  "WorkOrderRouting": "works_cycles",
+  "GoaliesShootout": "hockey",
+  "SalesOrderHeaderSalesReason": "works_cycles",
+  "AwardsPlayers": "hockey",
+  "Match": "european_football_2",
+  "sport": "olympics",
+  "ScoringSup": "hockey",
+  "Team": "european_football_2",
+  "observations": "synthea",
+  "movies": "movie_platform",
+  "projects": "donor",
+  "order_history": "books",
+  "ProductListPriceHistory": "works_cycles",
+  "PurchaseOrderHeader": "works_cycles",
+  "divisions": "european_football_1",
+  "movie_crew": "movies_4",
+  "Journal": "authors",
+  "Sales Orders": "regional_sales",
+  "Goalies": "hockey",
+  "actor": "movie",
+  "player_allstar": "professional_basketball",
+  "draft": "professional_basketball",
+  "MethodParameter": "codebase_comments",
+  "Country": "european_football_2",
+  "order_line": "books",
+  "ScoringSC": "hockey",
+  "PlayerInfo": "ice_hockey_draft",
+  "height_info": "ice_hockey_draft",
+  "Batsman_Scored": "soccer_2016",
+  "SalesOrderDetail": "works_cycles",
+  "players": "professional_basketball",
+  "awards_players": "professional_basketball",
+  "order_status": "books",
+  "cust_order": "books",
+  "BillOfMaterials": "works_cycles",
+  "PurchaseOrderDetail": "works_cycles",
+  "lists_users": "movie_platform",
+  "awards_coaches": "professional_basketball",
+  "PRED_CLASSES": "image_and_language",
+  "League": "european_football_2",
+  "businesses": "food_inspection",
+  "TeamsPost": "hockey",
+  "WorkOrder": "works_cycles",
+  "sales_in_weather": "sales_in_weather",
+  "Coaches": "hockey",
+  "lists": "movie_platform",
+  "Ball_by_Ball": "soccer_2016",
+  "TeamsSC": "hockey",
+  "islandIn": "mondial_geo",
+  "players_teams": "professional_basketball",
+  "Teams": "hockey",
+  "Method": "codebase_comments",
+  "Team_Attributes": "european_football_2",
+  "Umpire": "soccer_2016",
+  "ScoringShootout": "hockey",
+  "event": "olympics",
+  "orders": "car_retails",
+  "torrents": "music_tracker",
+  "TeamsHalf": "hockey",
+  "matchs": "european_football_1",
+  "ranking_criteria": "university",
+  "avoid": "address",
+  "ATT_CLASSES": "image_and_language",
+  "SalesOrderHeader": "works_cycles",
+  "Scoring": "hockey",
+  "Player_Match": "soccer_2016",
+  "SeasonStatus": "ice_hockey_draft",
+  "Player_Attributes": "european_football_2",
+  "Master": "hockey",
+  "weight_info": "ice_hockey_draft",
+  "GoaliesSC": "hockey"
+ },
+ "costs": {
+  "reviews": 451,
+  "Player": 315,
+  "WorkOrderRouting": 689,
+  "GoaliesShootout": 271,
+  "SalesOrderHeaderSalesReason": 188,
+  "AwardsPlayers": 229,
+  "Match": 3448,
+  "sport": 71,
+  "ScoringSup": 131,
+  "Team": 207,
+  "observations": 466,
+  "movies": 465,
+  "projects": 1727,
+  "order_history": 205,
+  "ProductListPriceHistory": 320,
+  "PurchaseOrderHeader": 730,
+  "divisions": 92,
+  "movie_crew": 174,
+  "Journal": 167,
+  "Sales Orders": 690,
+  "Goalies": 865,
+  "actor": 400,
+  "player_allstar": 895,
+  "draft": 455,
+  "MethodParameter": 145,
+  "Country": 62,
+  "order_line": 187,
+  "ScoringSC": 278,
+  "PlayerInfo": 804,
+  "height_info": 118,
+  "Batsman_Scored": 197,
+  "SalesOrderDetail": 482,
+  "players": 967,
+  "awards_players": 243,
+  "order_status": 90,
+  "cust_order": 247,
+  "BillOfMaterials": 494,
+  "PurchaseOrderDetail": 499,
+  "lists_users": 616,
+  "awards_coaches": 228,
+  "PRED_CLASSES": 80,
+  "League": 106,
+  "businesses": 695,
+  "TeamsPost": 410,
+  "WorkOrder": 563,
+  "sales_in_weather": 139,
+  "Coaches": 432,
+  "lists": 885,
+  "Ball_by_Ball": 410,
+  "TeamsSC": 240,
+  "islandIn": 91,
+  "players_teams": 1712,
+  "Teams": 734,
+  "Method": 468,
+  "Team_Attributes": 1351,
+  "Umpire": 120,
+  "ScoringShootout": 213,
+  "event": 129,
+  "orders": 286,
+  "torrents": 264,
+  "TeamsHalf": 262,
+  "matchs": 288,
+  "ranking_criteria": 94,
+  "avoid": 78,
+  "ATT_CLASSES": 69,
+  "SalesOrderHeader": 1185,
+  "Scoring": 990,
+  "Player_Match": 171,
+  "SeasonStatus": 395,
+  "Player_Attributes": 1899,
+  "Master": 1044,
+  "weight_info": 114,
+  "GoaliesSC": 374
+ },
+ "scores": {
+  "Player_Attributes": {
+   "retrieval": 1.4409799873828888,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "PlayerInfo": {
+   "retrieval": 1.3987932801246643,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "Player": {
+   "retrieval": 1.3937702178955078,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "ScoringShootout": {
+   "retrieval": 0.782882034778595,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Team": {
+   "retrieval": 1.3487170338630676,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Goalies": {
+   "retrieval": 1.359029084444046,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "players": {
+   "retrieval": 1.3588491082191467,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "Ball_by_Ball": {
+   "retrieval": 1.3597916662693024,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "GoaliesSC": {
+   "retrieval": 1.3555966317653656,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "awards_players": {
+   "retrieval": 1.1499282717704773,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "player_allstar": {
+   "retrieval": 1.3517065942287445,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "Team_Attributes": {
+   "retrieval": 1.3504415601491928,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Scoring": {
+   "retrieval": 1.3318576365709305,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "TeamsHalf": {
+   "retrieval": 1.1439317166805267,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "ScoringSC": {
+   "retrieval": 0.771048903465271,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "players_teams": {
+   "retrieval": 1.3387154638767242,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "projects": {
+   "retrieval": 0.7674598693847656,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "SeasonStatus": {
+   "retrieval": 1.141704946756363,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Player_Match": {
+   "retrieval": 1.140663206577301,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "event": {
+   "retrieval": 0.7612371444702148,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "height_info": {
+   "retrieval": 1.3211181461811066,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "sport": {
+   "retrieval": 0.7599589824676514,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Match": {
+   "retrieval": 1.3217670023441315,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Master": {
+   "retrieval": 1.1334989070892334,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Coaches": {
+   "retrieval": 1.3222562372684479,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Teams": {
+   "retrieval": 1.1281984150409698,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "GoaliesShootout": {
+   "retrieval": 1.1294972896575928,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "divisions": {
+   "retrieval": 0.7546275854110718,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Batsman_Scored": {
+   "retrieval": 1.1263068914413452,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "movie_crew": {
+   "retrieval": 0.7511533498764038,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "TeamsPost": {
+   "retrieval": 0.7509461045265198,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "actor": {
+   "retrieval": 0.7506569027900696,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "observations": {
+   "retrieval": 0.7500228881835938,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "League": {
+   "retrieval": 0.7497442364692688,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "ScoringSup": {
+   "retrieval": 0.7494758367538452,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "Umpire": {
+   "retrieval": 0.749333381652832,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "ranking_criteria": {
+   "retrieval": 0.7484970092773438,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "draft": {
+   "retrieval": 0.7477982640266418,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "SalesOrderHeaderSalesReason": {
+   "retrieval": 0.74720299243927,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "awards_coaches": {
+   "retrieval": 0.7471508979797363,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "TeamsSC": {
+   "retrieval": 0.7469974756240845,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "matchs": {
+   "retrieval": 0.7444196939468384,
+   "value": 0.0,
+   "name": 0.0
+  },
+  "lists": {
+   "retrieval": 0.0,
+   "value": 0.3,
+   "name": 0.2
+  },
+  "Method": {
+   "retrieval": 0.0,
+   "value": 0.3,
+   "name": 0.0
+  },
+  "ATT_CLASSES": {
+   "retrieval": 0.0,
+   "value": 0.1,
+   "name": 0.0
+  },
+  "Journal": {
+   "retrieval": 0.0,
+   "value": 0.1,
+   "name": 0.0
+  },
+  "MethodParameter": {
+   "retrieval": 0.0,
+   "value": 0.3,
+   "name": 0.0
+  },
+  "PRED_CLASSES": {
+   "retrieval": 0.0,
+   "value": 0.1,
+   "name": 0.0
+  },
+  "movies": {
+   "retrieval": 0.0,
+   "value": 0.3,
+   "name": 0.0
+  },
+  "avoid": {
+   "retrieval": 0.0,
+   "value": 0.3,
+   "name": 0.0
+  },
+  "businesses": {
+   "retrieval": 0.0,
+   "value": 0.3,
+   "name": 0.0
+  },
+  "torrents": {
+   "retrieval": 0.0,
+   "value": 0.3,
+   "name": 0.0
+  },
+  "reviews": {
+   "retrieval": 0.0,
+   "value": 0.3,
+   "name": 0.0
+  },
+  "lists_users": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "order_history": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "sales_in_weather": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "order_line": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "PurchaseOrderDetail": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "cust_order": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "orders": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "AwardsPlayers": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "PurchaseOrderHeader": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "SalesOrderHeader": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "ProductListPriceHistory": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "WorkOrderRouting": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "WorkOrder": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "SalesOrderDetail": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "BillOfMaterials": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "islandIn": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "Sales Orders": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  },
+  "order_status": {
+   "retrieval": 0.0,
+   "value": 0.0,
+   "name": 0.2
+  }
+ },
+ "steps": [
+  {
+   "table": "Player_Attributes",
+   "phase": "seed",
+   "via": "score",
+   "priority": 1.641,
+   "bridges": [],
+   "cost": 1899,
+   "accepted": true
+  },
+  {
+   "table": "PlayerInfo",
+   "phase": "seed",
+   "via": "score",
+   "priority": 1.5988,
+   "bridges": [],
+   "cost": 804,
+   "accepted": true
+  },
+  {
+   "table": "Player",
+   "phase": "expand",
+   "via": "join",
+   "priority": 2.0938,
+   "bridges": [],
+   "cost": 315,
+   "accepted": true
+  },
+  {
+   "table": "height_info",
+   "phase": "expand",
+   "via": "join",
+   "priority": 2.0211,
+   "bridges": [],
+   "cost": 118,
+   "accepted": true
+  },
+  {
+   "table": "Match",
+   "phase": "expand",
+   "via": "join",
+   "priority": 1.8218,
+   "bridges": [],
+   "cost": 3448,
+   "accepted": true
+  },
+  {
+   "table": "Team",
+   "phase": "expand",
+   "via": "join",
+   "priority": 1.8487,
+   "bridges": [],
+   "cost": 207,
+   "accepted": true
+  },
+  {
+   "table": "Team_Attributes",
+   "phase": "expand",
+   "via": "join",
+   "priority": 1.8504,
+   "bridges": [],
+   "cost": 1351,
+   "accepted": false
+  },
+  {
+   "table": "SeasonStatus",
+   "phase": "expand",
+   "via": "join",
+   "priority": 1.6417,
+   "bridges": [],
+   "cost": 395,
+   "accepted": true
+  },
+  {
+   "table": "players",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.5588,
+   "bridges": [],
+   "cost": 967,
+   "accepted": false
+  },
+  {
+   "table": "player_allstar",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.5517,
+   "bridges": [],
+   "cost": 895,
+   "accepted": false
+  },
+  {
+   "table": "players_teams",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.5387,
+   "bridges": [],
+   "cost": 1712,
+   "accepted": false
+  },
+  {
+   "table": "Ball_by_Ball",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.3598,
+   "bridges": [],
+   "cost": 410,
+   "accepted": true
+  },
+  {
+   "table": "Goalies",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.359,
+   "bridges": [],
+   "cost": 865,
+   "accepted": false
+  },
+  {
+   "table": "GoaliesSC",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.3556,
+   "bridges": [],
+   "cost": 374,
+   "accepted": true
+  },
+  {
+   "table": "Master",
+   "phase": "expand",
+   "via": "join",
+   "priority": 1.6335,
+   "bridges": [],
+   "cost": 1044,
+   "accepted": false
+  },
+  {
+   "table": "Teams",
+   "phase": "expand",
+   "via": "join",
+   "priority": 1.6282,
+   "bridges": [],
+   "cost": 734,
+   "accepted": false
+  },
+  {
+   "table": "awards_players",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.3499,
+   "bridges": [],
+   "cost": 243,
+   "accepted": false
+  },
+  {
+   "table": "Player_Match",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.3407,
+   "bridges": [],
+   "cost": 171,
+   "accepted": false
+  },
+  {
+   "table": "Scoring",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.3319,
+   "bridges": [
+    "Teams"
+   ],
+   "cost": 1724,
+   "accepted": false
+  },
+  {
+   "table": "Coaches",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.3223,
+   "bridges": [
+    "Teams"
+   ],
+   "cost": 1166,
+   "accepted": false
+  },
+  {
+   "table": "League",
+   "phase": "expand",
+   "via": "join",
+   "priority": 1.2497,
+   "bridges": [],
+   "cost": 106,
+   "accepted": false
+  },
+  {
+   "table": "TeamsHalf",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.1439,
+   "bridges": [
+    "Teams"
+   ],
+   "cost": 996,
+   "accepted": false
+  },
+  {
+   "table": "GoaliesShootout",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.1295,
+   "bridges": [
+    "Teams"
+   ],
+   "cost": 1005,
+   "accepted": false
+  },
+  {
+   "table": "Batsman_Scored",
+   "phase": "expand",
+   "via": "score",
+   "priority": 1.1263,
+   "bridges": [],
+   "cost": 197,
+   "accepted": false
+  },
+  {
+   "table": "SalesOrderHeaderSalesReason",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.9472,
+   "bridges": [],
+   "cost": 188,
+   "accepted": false
+  },
+  {
+   "table": "ScoringShootout",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7829,
+   "bridges": [
+    "Teams"
+   ],
+   "cost": 947,
+   "accepted": false
+  },
+  {
+   "table": "ScoringSC",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.771,
+   "bridges": [
+    "Teams"
+   ],
+   "cost": 1012,
+   "accepted": false
+  },
+  {
+   "table": "projects",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7675,
+   "bridges": [],
+   "cost": 1727,
+   "accepted": false
+  },
+  {
+   "table": "event",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7612,
+   "bridges": [],
+   "cost": 129,
+   "accepted": false
+  },
+  {
+   "table": "sport",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.76,
+   "bridges": [],
+   "cost": 71,
+   "accepted": false
+  },
+  {
+   "table": "divisions",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7546,
+   "bridges": [],
+   "cost": 92,
+   "accepted": false
+  },
+  {
+   "table": "movie_crew",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7512,
+   "bridges": [],
+   "cost": 174,
+   "accepted": false
+  },
+  {
+   "table": "TeamsPost",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7509,
+   "bridges": [
+    "Teams"
+   ],
+   "cost": 1144,
+   "accepted": false
+  },
+  {
+   "table": "actor",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7507,
+   "bridges": [],
+   "cost": 400,
+   "accepted": false
+  },
+  {
+   "table": "observations",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.75,
+   "bridges": [],
+   "cost": 466,
+   "accepted": false
+  },
+  {
+   "table": "ScoringSup",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7495,
+   "bridges": [
+    "Master"
+   ],
+   "cost": 1175,
+   "accepted": false
+  },
+  {
+   "table": "Umpire",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7493,
+   "bridges": [],
+   "cost": 120,
+   "accepted": false
+  },
+  {
+   "table": "ranking_criteria",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7485,
+   "bridges": [],
+   "cost": 94,
+   "accepted": false
+  },
+  {
+   "table": "draft",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7478,
+   "bridges": [],
+   "cost": 455,
+   "accepted": false
+  },
+  {
+   "table": "awards_coaches",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7472,
+   "bridges": [],
+   "cost": 228,
+   "accepted": false
+  },
+  {
+   "table": "TeamsSC",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.747,
+   "bridges": [
+    "Teams"
+   ],
+   "cost": 974,
+   "accepted": false
+  },
+  {
+   "table": "matchs",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.7444,
+   "bridges": [],
+   "cost": 288,
+   "accepted": false
+  },
+  {
+   "table": "weight_info",
+   "phase": "expand",
+   "via": "join",
+   "priority": 0.5,
+   "bridges": [],
+   "cost": 114,
+   "accepted": false
+  },
+  {
+   "table": "lists",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.5,
+   "bridges": [],
+   "cost": 885,
+   "accepted": false
+  },
+  {
+   "table": "Country",
+   "phase": "expand",
+   "via": "join",
+   "priority": 0.5,
+   "bridges": [],
+   "cost": 62,
+   "accepted": false
+  },
+  {
+   "table": "torrents",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.3,
+   "bridges": [],
+   "cost": 264,
+   "accepted": false
+  },
+  {
+   "table": "reviews",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.3,
+   "bridges": [],
+   "cost": 451,
+   "accepted": false
+  },
+  {
+   "table": "movies",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.3,
+   "bridges": [],
+   "cost": 465,
+   "accepted": false
+  },
+  {
+   "table": "businesses",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.3,
+   "bridges": [],
+   "cost": 695,
+   "accepted": false
+  },
+  {
+   "table": "avoid",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.3,
+   "bridges": [],
+   "cost": 78,
+   "accepted": false
+  },
+  {
+   "table": "MethodParameter",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.3,
+   "bridges": [],
+   "cost": 145,
+   "accepted": false
+  },
+  {
+   "table": "Method",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.3,
+   "bridges": [],
+   "cost": 468,
+   "accepted": false
+  },
+  {
+   "table": "sales_in_weather",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 139,
+   "accepted": false
+  },
+  {
+   "table": "orders",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 286,
+   "accepted": false
+  },
+  {
+   "table": "order_status",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 90,
+   "accepted": false
+  },
+  {
+   "table": "order_line",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 187,
+   "accepted": false
+  },
+  {
+   "table": "order_history",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 205,
+   "accepted": false
+  },
+  {
+   "table": "lists_users",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 616,
+   "accepted": false
+  },
+  {
+   "table": "islandIn",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 91,
+   "accepted": false
+  },
+  {
+   "table": "cust_order",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 247,
+   "accepted": false
+  },
+  {
+   "table": "WorkOrderRouting",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 689,
+   "accepted": false
+  },
+  {
+   "table": "WorkOrder",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 563,
+   "accepted": false
+  },
+  {
+   "table": "SalesOrderHeader",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 1185,
+   "accepted": false
+  },
+  {
+   "table": "SalesOrderDetail",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 482,
+   "accepted": false
+  },
+  {
+   "table": "Sales Orders",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 690,
+   "accepted": false
+  },
+  {
+   "table": "PurchaseOrderHeader",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 730,
+   "accepted": false
+  },
+  {
+   "table": "PurchaseOrderDetail",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 499,
+   "accepted": false
+  },
+  {
+   "table": "ProductListPriceHistory",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 320,
+   "accepted": false
+  },
+  {
+   "table": "BillOfMaterials",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [],
+   "cost": 494,
+   "accepted": false
+  },
+  {
+   "table": "AwardsPlayers",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.2,
+   "bridges": [
+    "Master"
+   ],
+   "cost": 1273,
+   "accepted": false
+  },
+  {
+   "table": "PRED_CLASSES",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.1,
+   "bridges": [],
+   "cost": 80,
+   "accepted": false
+  },
+  {
+   "table": "Journal",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.1,
+   "bridges": [],
+   "cost": 167,
+   "accepted": false
+  },
+  {
+   "table": "ATT_CLASSES",
+   "phase": "expand",
+   "via": "score",
+   "priority": 0.1,
+   "bridges": [],
+   "cost": 69,
+   "accepted": false
+  }
+ ],
+ "used": 7970
+}
