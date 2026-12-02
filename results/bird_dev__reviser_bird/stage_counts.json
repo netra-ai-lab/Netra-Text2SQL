@@ -1,0 +1,10 @@
+{
+  "source": "eval run reviser_ab_sft (BIRD dev, writer-base + reviser bird/)",
+  "n_questions": 1534,
+  "stage_counts": {
+    "unanimous": 612,
+    "revised:changed_answer": 596,
+    "revised:kept_top1": 294,
+    "no_executable_candidate": 30
+  }
+}

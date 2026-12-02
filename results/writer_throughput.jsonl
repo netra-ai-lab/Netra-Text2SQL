@@ -1,0 +1,2 @@
+{"label": "eager", "n": 96, "workers": 12, "wall_s": 208.4, "gen_tokens": 255502, "tok_per_s": 1225.8, "p50_latency_s": 24.8, "q_per_min": 27.6}
+{"label": "cudagraph", "n": 96, "workers": 12, "wall_s": 156.7, "gen_tokens": 255623, "tok_per_s": 1631.4, "p50_latency_s": 17.8, "q_per_min": 36.8}

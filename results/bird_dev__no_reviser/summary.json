@@ -1,0 +1,79 @@
+{
+  "benchmark": "bird",
+  "split": "dev",
+  "n_questions": 1534,
+  "n_correct": 837,
+  "execution_accuracy": 0.545632333767927,
+  "oracle_execution_accuracy": 0.6883963494132985,
+  "n_lost_to_selection": 219,
+  "execute_rate": 0.9804432855280313,
+  "avg_llm_calls": 1.5886571056062582,
+  "avg_latency_seconds": 30.777411017921477,
+  "by_difficulty": {
+    "challenging": {
+      "n": 145,
+      "execution_accuracy": 0.4206896551724138
+    },
+    "moderate": {
+      "n": 464,
+      "execution_accuracy": 0.46120689655172414
+    },
+    "simple": {
+      "n": 925,
+      "execution_accuracy": 0.6075675675675676
+    }
+  },
+  "by_database": {
+    "california_schools": {
+      "n": 89,
+      "execution_accuracy": 0.449438202247191
+    },
+    "card_games": {
+      "n": 191,
+      "execution_accuracy": 0.4816753926701571
+    },
+    "codebase_community": {
+      "n": 186,
+      "execution_accuracy": 0.6129032258064516
+    },
+    "debit_card_specializing": {
+      "n": 64,
+      "execution_accuracy": 0.421875
+    },
+    "european_football_2": {
+      "n": 129,
+      "execution_accuracy": 0.5193798449612403
+    },
+    "financial": {
+      "n": 106,
+      "execution_accuracy": 0.5094339622641509
+    },
+    "formula_1": {
+      "n": 174,
+      "execution_accuracy": 0.47701149425287354
+    },
+    "student_club": {
+      "n": 158,
+      "execution_accuracy": 0.6645569620253164
+    },
+    "superhero": {
+      "n": 129,
+      "execution_accuracy": 0.8062015503875969
+    },
+    "thrombosis_prediction": {
+      "n": 163,
+      "execution_accuracy": 0.4049079754601227
+    },
+    "toxicology": {
+      "n": 145,
+      "execution_accuracy": 0.5862068965517241
+    }
+  },
+  "elapsed_seconds": 50.32268190383911,
+  "writer_model": "writer-base",
+  "workers": 12,
+  "replicas": [
+    "http://localhost:8000",
+    "http://localhost:8001"
+  ]
+}
