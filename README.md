@@ -6,7 +6,8 @@
 <hr>
 
 <p align="center">
-  <a href="https://github.com/netra-ai-lab/Netra-Text2SQL"><b>GitHub</b></a>
+  <a href="https://github.com/netra-ai-lab/Netra-Text2SQL"><b>GitHub</b></a> |
+  <a href="https://huggingface.co/Netra-Lab/Netra-Text2SQL-Reviser"><b>Reviser Download</b></a>
 </p>
 
 <p align="center">
@@ -53,14 +54,20 @@ uv sync
 bash scripts/download_bird.sh                      # BIRD dev -> data/bird/
 ```
 
+Download the reviser adapter from [Hugging Face](https://huggingface.co/Netra-Lab/Netra-Text2SQL-Reviser) (`bird/` for BIRD-style data, `bird-spider1/` for Spider-style data):
+
+```bash
+uv run hf download Netra-Lab/Netra-Text2SQL-Reviser --include "bird/*" --local-dir reviser
+```
+
 Start the two model servers, each in its own terminal:
 
 ```bash
 GPU=0 PORT=8000 bash scripts/serve_writer.sh       # writer, served as "writer" and "writer-base"
-ADAPTER=out/sft-reviser GPU=1 PORT=8001 bash scripts/serve_reviser_sft.sh
+ADAPTER=reviser/bird GPU=1 PORT=8001 bash scripts/serve_reviser_sft.sh   # served as "reviser"
 ```
 
-> **No reviser adapter?** The reviser LoRA isn't published yet. Leave out `--reviser-model` and `--reviser-urls` below, and the writer does the revision step itself. Expect lower accuracy than the numbers in section 5, which use the trained reviser.
+> **The reviser is for non-commercial use only.** Its base model, Qwen2.5-Coder-3B-Instruct, is under the Qwen Research License. For commercial use, leave out `--reviser-model` and `--reviser-urls` below and the writer revises its own samples (54.6% on BIRD dev vs 56.1% with the reviser, a gap within run-to-run noise).
 
 Run BIRD dev:
 
@@ -163,11 +170,11 @@ uv run python scripts/run_bird_dev.py --run-name mega_table --mega --linker tabl
 
 **Benchmarks.** One run each, with the reviser adapter named. On BIRD, two identical runs differed by 1.4 points, so treat differences under about 2 points as noise.
 
-| Benchmark | Questions | Reviser trained on | Execution accuracy |
+| Benchmark | Questions | Reviser adapter | Execution accuracy |
 | :--- | ---: | :--- | ---: |
-| BIRD dev | 1,534 | BIRD train | **56.1%** (simple 62.6%, moderate 46.6%, challenging 45.5%) |
-| Spider 1.0 dev, official test-suite | 1,034 | BIRD + Spider 1.0 train | **76.2%** (exact match 43.1%) |
-| Spider 2.0-Lite, SQLite subset, official | 135 | BIRD train | **5.9%** |
+| BIRD dev | 1,534 | `bird/` | **56.1%** (simple 62.6%, moderate 46.6%, challenging 45.5%) |
+| Spider 1.0 dev, official test-suite | 1,034 | `bird-spider1/` | **76.2%** (exact match 43.1%) |
+| Spider 2.0-Lite, SQLite subset, official | 135 | `bird/` | **5.9%** |
 
 The whole schema fits the prompt on all three, so these runs use no schema linking.
 
@@ -203,12 +210,13 @@ The whole schema fits the prompt on all three, so these runs use no schema linki
 - **Similar-domain distractors are the hard case.** On the stress test the distractors come from other domains. In one real database with many look-alike tables (`account`, `account_hist`, `account_snapshot`), expect lower recall than the numbers above.
 - **Column descriptions matter.** The embedding search reads column names and descriptions. Cryptic names with no descriptions make it weak.
 - **The value index stores cell values.** It indexes short text values from every text column. Keep columns holding personal data out of it before using it on sensitive data.
-- **The reviser adapter isn't published.** Without it, the writer revises its own samples, which scores lower.
+- **The reviser is non-commercial.** It inherits the Qwen Research License from its 3B base model. On BIRD its measured gain over the writer revising itself is within noise; on Spider 1.0, the Spider-trained adapter beats the BIRD-trained one by 4.2 points.
 
 ## 7. Licensing
 
 This project is released under the Apache License 2.0 (see [LICENSE](LICENSE)).
-- **Models:** Qwen2.5-Coder-7B-Instruct(-AWQ) and Qwen2.5-Coder-3B-Instruct are downloaded from Hugging Face under their own licences; check the model cards before commercial use.
+- **Writer model:** Qwen2.5-Coder-7B-Instruct(-AWQ), downloaded from Hugging Face under its own licence (Apache-2.0 upstream).
+- **Reviser adapter:** [Netra-Lab/Netra-Text2SQL-Reviser](https://huggingface.co/Netra-Lab/Netra-Text2SQL-Reviser), built with Qwen. It derives from Qwen2.5-Coder-3B-Instruct and is distributed under the **Qwen Research License, non-commercial use only**. Its card source is [docs/REVISER_MODEL_CARD.md](docs/REVISER_MODEL_CARD.md).
 - **Spider 1.0 evaluator:** `eval/vendor/` holds [taoyds/test-suite-sql-eval](https://github.com/taoyds/test-suite-sql-eval), Apache-2.0 ([LICENSE](eval/vendor/LICENSE)).
 - **Spider 2.0 evaluators:** `eval/vendor/spider2_lite/` and `eval/vendor/spider2_snow/` come from [xlang-ai/Spider2](https://github.com/xlang-ai/Spider2), MIT (LICENSE in each folder).
 - **Benchmark data:** BIRD and Spider are downloaded separately by the scripts in `scripts/`, under their own terms.
