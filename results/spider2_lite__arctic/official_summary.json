@@ -1,0 +1,7 @@
+{
+  "benchmark": "spider2-lite-local",
+  "n_scored": 135,
+  "n_correct": 20,
+  "official_execution_accuracy": 0.14814814814814814,
+  "official_execution_accuracy_of_scored": 0.14814814814814814
+}

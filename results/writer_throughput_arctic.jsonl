@@ -1,0 +1,3 @@
+{"label": "graphs_w8", "n": 96, "workers": 8, "wall_s": 263.1, "gen_tokens": 319004, "tok_per_s": 1212.6, "p50_latency_s": 18.9, "q_per_min": 21.9}
+{"label": "graphs_w16", "n": 96, "workers": 16, "wall_s": 186.5, "gen_tokens": 325460, "tok_per_s": 1745.0, "p50_latency_s": 23.7, "q_per_min": 30.9}
+{"label": "graphs_ngram_w8", "n": 96, "workers": 8, "wall_s": 504.5, "gen_tokens": 320194, "tok_per_s": 634.7, "p50_latency_s": 39.9, "q_per_min": 11.4}

@@ -5,7 +5,7 @@
   pipeline.png             the pipeline, with how BIRD dev's questions split across its branches
   linker_walkthrough.png   the table linker's decisions on one 445-table question (a success)
   revision_example.png     sampling, grouping and revision on one BIRD dev question
-  bird_by_difficulty.png   BIRD dev execution accuracy by difficulty, per reviser setting
+  bird_by_difficulty.png   BIRD dev execution accuracy by difficulty, per writer setting
   recall_by_database.png   schema-linking recall per database, 445-table stress test
   linker_ablation.png      recall of each linker configuration, same test
 
@@ -52,7 +52,7 @@ def _arrow(ax, x0, y0, x1, y1, rad=0.0, color=INK):
 # --- pipeline ------------------------------------------------------------------
 
 def pipeline(out):
-    stages = _json("bird_dev__reviser_bird/stage_counts.json")
+    stages = _json("bird_dev__arctic/stage_counts.json")
     n = stages["n_questions"]
     c = stages["stage_counts"]
     unanimous, changed, kept, none = (c["unanimous"], c["revised:changed_answer"],
@@ -94,7 +94,7 @@ def pipeline(out):
     ax.plot([11.85, 11.85, 1.15], [y1, 2.55, 2.55], color=INK, linewidth=0.9)
     _arrow(ax, 1.15, 2.55, 1.15, y2 + h)
 
-    box(0.1, y2, 2.1, h, "Writer 7B", "8 samples, T = 0.8\n≤ 1,024 tokens each", "model")
+    box(0.1, y2, 2.1, h, "Writer 7B", "8 samples, T = 0.8\n≤ 1,536 tokens each", "model")
     box(2.7, y2, 2.0, h, "Repair", "requote names,\nfix unknown names", "code")
     box(5.2, y2, 2.2, h, "Execute + group", "same rows\n= same group", "code")
     box(8.5, y2, 2.2, h, "Reviser 3B", "2 largest groups,\n≤ 5 rows each, 8 samples", "model")
@@ -114,7 +114,8 @@ def pipeline(out):
     handles = [legend_dot(COLOR["accent-maroon"], "deterministic code"), legend_dot(OURS, "model call"),
                legend_dot(COLOR["accent-yellow"], "input")]
     ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.0, 1.0), ncol=3, fontsize=9.5)
-    note(13.0, 5.62, f"counts: BIRD dev, {n:,} questions, reviser bird/", va="top", ha="right")
+    note(13.0, 5.62, f"counts: BIRD dev, {n:,} questions, writer Arctic-Text2SQL-R1-7B, reviser bird/",
+         va="top", ha="right")
     fig.savefig(out)
     plt.close(fig)
 
@@ -244,9 +245,9 @@ def revision_example(out):
 # --- results charts -----------------------------------------------------------
 
 def bird_by_difficulty(out):
-    runs = [("bird_dev__no_reviser", "no adapter (writer revises)", NEUTRALS[0]),
-            ("bird_dev__reviser_bird-spider1", "reviser bird-spider1/", NEUTRALS[2]),
-            ("bird_dev__reviser_bird", "reviser bird/", None)]
+    runs = [("bird_dev__reviser_bird", "Qwen2.5-Coder-7B AWQ writer", NEUTRALS[0]),
+            ("bird_dev__arctic_4096", "Arctic writer, 4,096 tokens", NEUTRALS[2]),
+            ("bird_dev__arctic", "Arctic writer, 1,536 tokens", None)]
     groups = ["simple", "moderate", "challenging", "overall"]
     fig, ax = plt.subplots(figsize=(9, 4.2))
     x = np.arange(len(groups)) * 1.6

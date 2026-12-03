@@ -124,31 +124,31 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=0, help="first N dev questions; 0 = all 1,534")
     parser.add_argument("--run-name", default="bird_dev")
     parser.add_argument("--token-budget", type=int, default=DEFAULT_TOKEN_BUDGET)
-    parser.add_argument("--writer-model", default="writer",
-                        help="'writer' = SFT adapter, 'writer-base' = raw instruct weights")
+    parser.add_argument("--writer-model", default="arctic",
+                        help="served name of the writer (scripts/serve_arctic.sh)")
     parser.add_argument("--writer-urls", default="http://localhost:8000",
                         help="comma-separated vLLM replicas, one per GPU")
-    parser.add_argument("--reviser-model", default=None,
-                        help="model name for the merge-revision call, e.g. 'reviser' "
-                             "(scripts/serve_reviser_sft.sh) or 'reviser-base' "
-                             "(scripts/serve_reviser_base.sh). Omit to have the writer "
-                             "serve both roles.")
-    parser.add_argument("--reviser-urls", default=None,
-                        help="comma-separated vLLM replicas for --reviser-model; "
-                             "required if --reviser-model is set")
+    parser.add_argument("--reviser-model", default="reviser",
+                        help="model name for the merge-revision call: 'reviser' "
+                             "(scripts/serve_reviser_sft.sh). 'none' = the writer "
+                             "revises its own samples.")
+    parser.add_argument("--reviser-urls", default="http://localhost:8001",
+                        help="comma-separated vLLM replicas for --reviser-model")
     parser.add_argument("--top-k-groups", type=int, default=DEFAULT_TOP_K_GROUPS,
                         help="how many distinct-result candidate groups the merge "
                              "prompt shows the reviser. Raising it lets the reviser "
                              "see answers that currently never reach it, at the cost "
                              "of a longer prompt and more ways to be confused.")
-    parser.add_argument("--workers", type=int, default=8,
+    parser.add_argument("--adaptive-k", type=int, default=0,
+                        help="adaptive sampling: draw K writer samples first and stop if they "
+                             "all return the same rows; 0 = off (draw all 8 at once)")
+    parser.add_argument("--workers", type=int, default=16,
                         help="questions in flight at once; keeps the GPUs fed while "
                              "other questions execute SQL and score")
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS,
-                        help="writer generation budget. The default fits our writer's "
-                             "~500-token reasoning; long-CoT writers (Arctic-Text2SQL-R1) "
-                             "need ~4096 or their answers are truncated away. The "
-                             "reviser's budget is unaffected.")
+                        help="writer generation budget; the default stops Arctic's rare runaway "
+                             "repetition loops without truncating real answers. "
+                             "The reviser's budget is unaffected.")
     parser.add_argument("--linker", choices=["column", "table"], default="column",
                         help="narrowing strategy when a schema exceeds --token-budget: "
                              "top-k columns (default) or the budget-filling table linker")
@@ -159,6 +159,8 @@ def main() -> None:
                         help="add question-matched database values to the writer prompt")
     parser.add_argument("--no-resume", action="store_true", help="discard prior predictions")
     args = parser.parse_args()
+    if args.reviser_model in ("none", ""):
+        args.reviser_model = None
 
     questions = load_bird(DATA_DIR, "dev")
     if args.limit:
@@ -258,6 +260,7 @@ def main() -> None:
         token_budget=args.token_budget,
         top_k_groups=args.top_k_groups,
         max_tokens=args.max_tokens,
+        n_first=args.adaptive_k,
         schema_cache=schema_cache,   # pre-warmed, read-only, shared
         ddl_cache=ddl_cache,         # pre-warmed, read-only, shared
         linker=args.linker,
@@ -277,6 +280,7 @@ def main() -> None:
         summary = summarize(records, time.time() - started)
         summary["writer_model"] = args.writer_model
         summary["workers"] = args.workers
+        summary["adaptive_k"] = args.adaptive_k
         summary["replicas"] = urls
         summary["reviser_model"] = args.reviser_model  # None => writer served both roles
         summary["top_k_groups"] = args.top_k_groups

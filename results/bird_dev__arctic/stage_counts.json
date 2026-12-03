@@ -1,0 +1,10 @@
+{
+  "source": "eval run fast_bird (BIRD dev, writer arctic, max_tokens 1536, reviser bird/)",
+  "n_questions": 1534,
+  "stage_counts": {
+    "unanimous": 745,
+    "revised:changed_answer": 528,
+    "revised:kept_top1": 261,
+    "no_executable_candidate": 0
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "benchmark": "bird",
+  "split": "dev",
+  "n_questions": 1534,
+  "n_correct": 910,
+  "execution_accuracy": 0.5932203389830508,
+  "oracle_execution_accuracy": 0.7379400260756193,
+  "n_lost_to_selection": 222,
+  "execute_rate": 1.0,
+  "avg_llm_calls": 1.4973924380704042,
+  "avg_latency_seconds": 38.36783943431163,
+  "by_difficulty": {
+    "challenging": {
+      "n": 145,
+      "execution_accuracy": 0.42758620689655175
+    },
+    "moderate": {
+      "n": 464,
+      "execution_accuracy": 0.5301724137931034
+    },
+    "simple": {
+      "n": 925,
+      "execution_accuracy": 0.6508108108108108
+    }
+  },
+  "by_database": {
+    "california_schools": {
+      "n": 89,
+      "execution_accuracy": 0.43820224719101125
+    },
+    "card_games": {
+      "n": 191,
+      "execution_accuracy": 0.5026178010471204
+    },
+    "codebase_community": {
+      "n": 186,
+      "execution_accuracy": 0.6666666666666666
+    },
+    "debit_card_specializing": {
+      "n": 64,
+      "execution_accuracy": 0.515625
+    },
+    "european_football_2": {
+      "n": 129,
+      "execution_accuracy": 0.627906976744186
+    },
+    "financial": {
+      "n": 106,
+      "execution_accuracy": 0.6037735849056604
+    },
+    "formula_1": {
+      "n": 174,
+      "execution_accuracy": 0.5287356321839081
+    },
+    "student_club": {
+      "n": 158,
+      "execution_accuracy": 0.7531645569620253
+    },
+    "superhero": {
+      "n": 129,
+      "execution_accuracy": 0.8449612403100775
+    },
+    "thrombosis_prediction": {
+      "n": 163,
+      "execution_accuracy": 0.5276073619631901
+    },
+    "toxicology": {
+      "n": 145,
+      "execution_accuracy": 0.46206896551724136
+    }
+  },
+  "elapsed_seconds": 7062.047590017319,
+  "writer_model": "arctic",
+  "workers": 8,
+  "replicas": [
+    "http://localhost:8000"
+  ],
+  "reviser_model": "reviser",
+  "harness": "ours",
+  "top_k_groups": 2,
+  "max_tokens": 4096,
+  "token_budget": 10000,
+  "linker": "column",
+  "mega": false,
+  "value_hints": false
+}

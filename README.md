@@ -36,15 +36,17 @@
 
 ## 1. Overview
 
-Netra Text2SQL writes SQL for a question against a SQLite database. A writer model samples eight queries, the harness runs all of them, and the answer is the result most samples agree on. When they disagree, a smaller reviser model sees the two leading answers next to the rows each one returned, and writes the final query.
+Netra Text2SQL writes SQL for a question against a SQLite database. A writer model ([Arctic-Text2SQL-R1-7B](https://huggingface.co/Snowflake/Arctic-Text2SQL-R1-7B)) samples eight queries, the harness runs all of them, and the answer is the result most samples agree on. When they disagree, a smaller reviser model sees the two leading answers next to the rows each one returned, and writes the final query.
 
 Two parts do most of the work outside the models. **Schema linking** decides which tables the writer sees when a database is too large for its prompt: on a 445-table test built from BIRD, it shows the writer every column a question needs 78.4% of the time, against 35.9% for the column retrieval it replaces. **Corrective self-consistency** (after CSC-SQL) turns disagreement between samples into a second, better-informed attempt instead of a coin flip.
 
 | Benchmark | Execution accuracy |
 | :--- | ---: |
-| BIRD dev (1,534 questions) | 56.1% |
-| Spider 1.0 dev (1,034), official test-suite | 76.2% |
-| Spider 2.0-Lite, SQLite subset (135), official | 5.9% |
+| BIRD dev (1,534 questions) | 59.9% |
+| Spider 1.0 dev (1,034), official test-suite | 78.2% |
+| Spider 2.0-Lite, SQLite subset (135), official | 14.8% |
+
+On two 16 GB GPUs the full BIRD dev set takes 44 minutes, about 35 questions a minute.
 
 ## 2. How it works
 
@@ -88,11 +90,11 @@ Value matches feed the linker's scores. With `--value-hints`, they are also list
 
 ### 2.4 Sampling, repair and grouping
 
-The writer (Qwen2.5-Coder-7B-Instruct, 4-bit AWQ) gets the schema, the question and the evidence, and is asked to reason inside `<think>` and answer inside `<answer>`. One request returns eight samples at temperature 0.8, so the prompt is processed once.
+The writer is Snowflake's Arctic-Text2SQL-R1-7B, Qwen2.5-Coder-7B-Instruct trained with reinforcement learning on execution rewards for text-to-SQL, served with FP8 weights. It gets the schema, the question and the evidence, and is asked to reason inside `<think>` and answer inside `<answer>`. One request returns eight samples at temperature 0.8, so the prompt is processed once. Each sample may use up to 1,536 tokens: Arctic's answers average about 485 tokens, and the rare sample that runs past 1,000 is almost always stuck repeating itself, with no `<answer>` to use.
 
 Before anything runs, each query goes through deterministic repair. BIRD has column names like `Percent (%) Eligible Free (K-12)` that the writer often leaves unquoted, and it sometimes invents a table or column name that is close to a real one. Repair quotes the former and replaces the latter when exactly one real name matches; it also turns backtick-quoted values back into string literals. It runs before voting, so a query that only needed quoting still counts.
 
-The harness then runs every query and groups them by the rows they return, compared as an unordered multiset, the same way BIRD scores answers. Two differently written queries with the same result count as one answer. Queries that fail to run never form a group. If all executable samples land in one group, that is the answer, after one model call. That happened on 39.9% of BIRD dev questions.
+The harness then runs every query and groups them by the rows they return, compared as an unordered multiset, the same way BIRD scores answers. Two differently written queries with the same result count as one answer. Queries that fail to run never form a group. If all executable samples land in one group, that is the answer, after one model call. That happened on 48.6% of BIRD dev questions.
 
 ### 2.5 Revision and vote
 
@@ -104,7 +106,7 @@ The reviser is Qwen2.5-Coder-3B-Instruct with a LoRA adapter. Its training targe
   <img src="assets/revision_example.png" width="1000" alt="Eight writer samples split into two groups returning 0 and 121; the reviser returns 121, matching gold" />
 </p>
 
-<p><em>Figure 2: BIRD dev question 537 from the stored run. The writer's samples tie 4–4. Group 1 filters <code>posts.OwnerDisplayName</code>, which is empty for this user, and counts 0; group 2 joins <code>users</code> and counts 121. With both results in view, 6 of 8 revisions return 121, the gold answer. Drawn from <code>results/revision_example_537.json</code>.</em></p>
+<p><em>Figure 2: BIRD dev question 537, from a run with the earlier Qwen2.5-Coder-7B writer. The writer's samples tie 4–4. Group 1 filters <code>posts.OwnerDisplayName</code>, which is empty for this user, and counts 0; group 2 joins <code>users</code> and counts 121. With both results in view, 6 of 8 revisions return 121, the gold answer. Drawn from <code>results/revision_example_537.json</code>.</em></p>
 
 ## 3. Results
 
@@ -112,19 +114,29 @@ The reviser is Qwen2.5-Coder-3B-Instruct with a LoRA adapter. Its training targe
 
 | Benchmark | Questions | Reviser | Execution accuracy | Scorer |
 | :--- | ---: | :--- | ---: | :--- |
-| BIRD dev | 1,534 | `bird/` | **56.1%** | BIRD execution match |
-| Spider 1.0 dev | 1,034 | `bird-spider1/` | **76.2%** (exact match 43.1%) | Official test-suite evaluator |
-| Spider 2.0-Lite, SQLite subset | 135 | `bird/` | **5.9%** (8 of 135) | Official Spider 2.0 evaluator |
+| BIRD dev | 1,534 | `bird/` | **59.9%** | BIRD execution match |
+| Spider 1.0 dev | 1,034 | `bird-spider1/` | **78.2%** (exact match 32.3%) | Official test-suite evaluator |
+| Spider 2.0-Lite, SQLite subset | 135 | `bird/` | **14.8%** (20 of 135) | Official Spider 2.0 evaluator |
+
+Writer Arctic-Text2SQL-R1-7B, up to 1,536 tokens per sample, one run each. Before Arctic the writer was Qwen2.5-Coder-7B-Instruct (4-bit AWQ), with the same harness and revisers:
+
+| Benchmark | Qwen2.5-Coder-7B writer | Arctic writer |
+| :--- | ---: | ---: |
+| BIRD dev | 56.1% | 59.9% |
+| Spider 1.0 dev | 76.2% | 78.2% |
+| Spider 2.0-Lite, SQLite subset | 5.9% (8 of 135) | 14.8% (20 of 135) |
 
 <p align="center">
   <img src="assets/bird_by_difficulty.png" width="560" alt="BIRD dev execution accuracy by difficulty for three reviser settings" />
 </p>
 
-<p><em>Figure 3: BIRD dev execution accuracy by difficulty with no reviser adapter (the writer revises its own samples), the Spider-trained adapter and the BIRD-trained adapter. Same writer and sampling in all three; one run each.</em></p>
+<p><em>Figure 3: BIRD dev execution accuracy by difficulty for the earlier Qwen2.5-Coder-7B writer and for Arctic at two token limits. Reviser <code>bird/</code> in all three; one run each.</em></p>
 
-Two runs of the same configuration scored 56.1% and 54.8% on BIRD dev, so differences under about 1.4 points are within noise. The BIRD-trained reviser's lead over no adapter (56.1% vs 54.6%) is in that range. On Spider 1.0 the gap between adapters is larger: `bird-spider1/` scores 76.2% and `bird/` 72.0%.
+Two runs of the same configuration scored 56.1% and 54.8% on BIRD dev, so differences under about 1.4 points are within noise. Arctic's lead over the earlier writer (+3.8 points on BIRD dev) is larger than that. Cutting Arctic's limit from 4,096 to 1,536 tokens changed nothing measurable: question by question, 90 answers became correct and 81 became wrong (McNemar p = 0.54), and Spider 2.0-Lite stayed at 20 of 135. On Spider 1.0 the official score was 79.9% at 4,096 tokens and 78.2% at 1,536 (36 questions gained, 53 lost, p = 0.09). The limit is not the cause: in both runs only 3 of 1,034 questions had a sample without an answer, so the difference is most likely run-to-run variation, which has not been measured on Spider 1.0.
 
-The reviser's ceiling is the candidates it gets. On BIRD dev, a correct query is among the samples and revisions for 71.1% of questions, but the chosen answer is correct for 56.1%: 229 questions are lost at selection. 97.9% of final answers execute without error.
+The reviser's ceiling is the candidates it gets. On BIRD dev, a correct query is among the samples and revisions for 74.1% of questions, but the chosen answer is correct for 59.9%: 218 questions are lost at selection. Every final answer executes without error.
+
+With the earlier writer, the reviser adapters compared as follows. Without an adapter, the writer revising its own samples scored 54.6% on BIRD dev, inside noise of `bird/`'s 56.1%. On Spider 1.0 the gap was larger: `bird-spider1/` scored 76.2% and `bird/` 72.0%. These comparisons have not been repeated with Arctic.
 
 ### Schema linking on 445-table schemas
 
@@ -148,9 +160,24 @@ These recall numbers were measured before the value-matching fix described in 2.
 
 The join rule was set after reading misses on the first 60 questions (`california_schools`); the wide-table, seeding and value-bonus rules after reading misses on `card_games` and `european_football_2`. The other eight databases were not inspected. End-to-end accuracy on this test (both linkers through the full pipeline) has not been measured yet.
 
-### Serving speed
+### Speed
 
-The writer server runs with CUDA graphs. On the same 96 BIRD dev prompts (8 samples each, 12 concurrent clients, one 16 GB GPU), they raise throughput from 1,226 to 1,631 generated tokens per second and cut the median time per question from 24.8 s to 17.8 s, for 0.53 GiB of GPU memory. `EAGER=1 bash scripts/serve_writer.sh` turns them off. The script is `scripts/experiments/writer_throughput.py`.
+Three changes make the harness 3.2 times faster on the first 200 BIRD dev questions, one change at a time (`results/speed_ladder.json`):
+
+| Setting | Questions per minute | Median time per question |
+| :--- | ---: | ---: |
+| No CUDA graphs, 4,096-token limit, 8 questions at a time | 8.9 | 32.5 s |
+| Token limit 1,536 | 13.7 | 30.1 s |
+| + CUDA graphs | 21.9 | 16.2 s |
+| + 16 questions at a time (default) | 28.4 | 25.8 s |
+
+- **Token limit.** With 4,096 tokens, about 2% of Arctic's samples ran to the limit repeating themselves, used 19% of all generated tokens, and held their question for two to four minutes. Real answers end well under 1,536.
+- **CUDA graphs** are on in both servers; `EAGER=1` turns them off.
+- **16 questions at a time** keeps the GPUs busy while other questions run SQL. Each question waits longer, but more finish per minute.
+
+On full runs, BIRD dev went from 118 to 44 minutes and Spider 2.0-Lite from 36 to 17 minutes, with the accuracy above. Identical queries among the eight samples are executed once.
+
+Two ideas measured slower here and are off by default. **Adaptive sampling** (`--adaptive-k 4`: draw four samples, stop if they agree) saves 28% of samples, but the second round adds a wait that costs more than the samples save. **N-gram speculative decoding** (`SPEC=ngram bash scripts/serve_arctic.sh`) accepted 23% of drafted tokens and halved writer throughput (1,213 to 635 tokens per second, `results/writer_throughput_arctic.jsonl`): with 64 sequences in flight the GPU is already busy.
 
 ## 4. Quick start
 
@@ -161,27 +188,26 @@ git clone https://github.com/netra-ai-lab/Netra-Text2SQL.git
 cd Netra-Text2SQL
 uv sync
 bash scripts/download_bird.sh                                       # BIRD dev -> data/bird/
-uv run hf download Netra-Lab/Netra-Text2SQL-Reviser --include "bird/*" --local-dir reviser
+uv run hf download Netra-Lab/Netra-Text2SQL-Reviser --local-dir reviser
 ```
 
-Start the model servers, one terminal each:
+Start both model servers. This loads Arctic on GPU 0 (port 8000) and the reviser on GPU 1 (port 8001), and returns when both answer:
 
 ```bash
-GPU=0 PORT=8000 bash scripts/serve_writer.sh                        # served as "writer" and "writer-base"
-ADAPTER=reviser/bird GPU=1 PORT=8001 bash scripts/serve_reviser_sft.sh   # served as "reviser"
+BENCH=bird bash scripts/serve_stack.sh        # reviser/bird; BENCH=spider1 loads reviser/bird-spider1
 ```
 
-Run BIRD dev:
+Run BIRD dev. The runners' defaults match the servers above:
 
 ```bash
-uv run python scripts/run_bird_dev.py --run-name my_run \
-  --writer-model writer-base --writer-urls http://localhost:8000 \
-  --reviser-model reviser --reviser-urls http://localhost:8001
+uv run python scripts/run_bird_dev.py --run-name my_run
 ```
+
+Sampling keeps both GPUs near full load for the whole run. If a card runs hot, cap its power first, for example `sudo nvidia-smi -i 1 -pl 200`.
 
 Results go to `eval/results/my_run/`. A stopped run resumes where it left off; `--no-resume` starts over.
 
-> **The reviser is for non-commercial use.** Its base model is under the Qwen Research License. Without `--reviser-model`, the writer revises its own samples (54.6% on BIRD dev).
+> **The reviser is for non-commercial use.** Its base model is under the Qwen Research License. With `--reviser-model none`, the writer revises its own samples (54.6% on BIRD dev with the earlier writer; not measured with Arctic).
 
 ## 5. Usage
 
@@ -193,7 +219,7 @@ from src.execution.sqlite_adapter import SQLiteExecutor
 from src.llm.client import VLLMPool
 from src.pipeline import make_predict_fn
 
-writer = VLLMPool(["http://localhost:8000"], model="writer-base")
+writer = VLLMPool(["http://localhost:8000"], model="arctic")
 reviser = VLLMPool(["http://localhost:8001"], model="reviser")  # optional
 predict = make_predict_fn(writer_client=writer, reviser_client=reviser)
 
@@ -229,18 +255,20 @@ print(trace[0])  # schema:table_linked:2tables/60cols:~2697tok:from:3904tok
 
 `link_tables_to_budget(..., explain={})` fills the dict with every score and decision, as in Figure 1.
 
-**Command line.** Each benchmark has a runner. They share `--writer-model/--writer-urls` and `--reviser-model/--reviser-urls` (comma-separated URLs for several replicas), `--linker column|table`, `--value-hints`, `--token-budget`, `--workers` and `--limit`.
+**Command line.** Each benchmark has a runner. They share `--writer-model/--writer-urls` and `--reviser-model/--reviser-urls` (comma-separated URLs for several replicas; defaults `arctic` on port 8000 and `reviser` on port 8001), `--linker column|table`, `--value-hints`, `--token-budget`, `--max-tokens` (1,536), `--workers` (16), `--adaptive-k` (off) and `--limit`.
 
 ```bash
-uv run python scripts/run_bird_dev.py --run-name bird ...          # BIRD dev
-uv run python scripts/run_spider1_dev.py --run-name s1 ...         # Spider 1.0 dev
-uv run python scripts/eval_spider1_official.py --run-name s1      # Spider 1.0 official score
-uv run python scripts/run_spider2_lite_local.py --run-name s2 ...  # Spider 2.0-Lite, SQLite subset
-uv run python scripts/eval_spider2_lite_local.py --run-name s2    # Spider 2.0 official score
-uv run python scripts/run_bird_dev.py --run-name mega --mega --linker table --token-budget 8000 ...
+uv run python scripts/run_bird_dev.py --run-name bird             # BIRD dev
+uv run python scripts/run_spider1_dev.py --run-name s1             # Spider 1.0 dev (serve with BENCH=spider1)
+uv run python scripts/eval_spider1_official.py --run-name s1       # Spider 1.0 official score
+uv run python scripts/run_spider2_lite_local.py --run-name s2      # Spider 2.0-Lite, SQLite subset
+uv run python scripts/eval_spider2_lite_local.py --run-name s2     # Spider 2.0 official score
+uv run python scripts/run_bird_dev.py --run-name mega --mega --linker table --token-budget 8000
 ```
 
 > **Spider 1.0's in-loop score is not the official one.** The official evaluator runs each query on 20–30 perturbed copies of the database and scores lower.
+
+The earlier writer is still available: `GPU=0 bash scripts/serve_writer.sh` in place of `scripts/serve_arctic.sh`, then `--writer-model writer-base --max-tokens 1024`.
 
 The measurement scripts in `scripts/experiments/` need no model unless noted: `linker_recall.py` (Figures 4–5), `linker_trace.py` (Figure 1), `value_linking_precheck.py` (how many wrong answers miss a value the index could supply), `adaptive_sampling_sim.py` (what stopping after k agreeing samples would cost) and `writer_throughput.py` (needs the writer). `assets/make_figures.py` redraws every figure here from `results/`.
 
@@ -268,7 +296,7 @@ uv run --with matplotlib python assets/make_figures.py   # figures
 ## 8. Licensing
 
 This repository is released under the Apache License 2.0 (see [LICENSE](LICENSE)).
-- **Writer:** Qwen2.5-Coder-7B-Instruct(-AWQ), Apache-2.0 upstream.
+- **Writer:** [Snowflake/Arctic-Text2SQL-R1-7B](https://huggingface.co/Snowflake/Arctic-Text2SQL-R1-7B), Apache-2.0, derived from Qwen2.5-Coder-7B-Instruct (Apache-2.0). The earlier writer, Qwen2.5-Coder-7B-Instruct-AWQ, is also Apache-2.0.
 - **Reviser:** [Netra-Lab/Netra-Text2SQL-Reviser](https://huggingface.co/Netra-Lab/Netra-Text2SQL-Reviser) is built with Qwen and derives from Qwen2.5-Coder-3B-Instruct, so it is under the **Qwen Research License, for non-commercial use**. Its card source is [docs/REVISER_MODEL_CARD.md](docs/REVISER_MODEL_CARD.md).
 - **Evaluators:** `eval/vendor/` is [taoyds/test-suite-sql-eval](https://github.com/taoyds/test-suite-sql-eval), Apache-2.0 ([LICENSE](eval/vendor/LICENSE)). `eval/vendor/spider2_lite/` and `eval/vendor/spider2_snow/` come from [xlang-ai/Spider2](https://github.com/xlang-ai/Spider2), MIT.
 - **Data:** BIRD and Spider 1.0 are CC BY-SA 4.0 and are downloaded separately.
@@ -283,3 +311,5 @@ This repository is released under the Apache License 2.0 (see [LICENSE](LICENSE)
    arXiv:2602.16720. Column retrieval for schema linking, the `--linker column` path.
 4. **Text-to-SQL based on Large Language Models and Database Keyword Search**  
    arXiv:2501.13594. Matching question keywords to stored values, and joining over the foreign-key graph.
+5. **Arctic-Text2SQL-R1: Simple Rewards, Strong Reasoning in Text-to-SQL**  
+   arXiv:2505.20315. The writer model.
